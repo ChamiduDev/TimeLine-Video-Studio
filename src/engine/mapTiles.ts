@@ -1,0 +1,169 @@
+import type { CameraStep, MapStyle } from '../types/video';
+import { CANVAS_H, CANVAS_W, FOCUS_Y } from './timelineParser';
+
+interface TileEntry {
+  img: HTMLCanvasElement | null;
+  ok: boolean;
+  done: Promise<void>;
+}
+
+const esri = (name: string) => (z: number, x: number, y: number) =>
+  `https://server.arcgisonline.com/ArcGIS/rest/services/${name}/MapServer/tile/${z}/${y}/${x}`;
+
+const DARK_BASE = esri('Canvas/World_Dark_Gray_Base');
+const DARK_NAMES = esri('Canvas/World_Dark_Gray_Reference');
+export const MAP_CREDIT = 'Tiles © Esri and its data providers';
+
+interface MapSource {
+  layers: Array<(z: number, x: number, y: number) => string>;
+  credit: string;
+  paint?: (l: number) => [number, number, number];
+}
+
+export const MAP_SOURCES: Record<MapStyle, MapSource> = {
+  esri: { layers: [DARK_BASE], credit: MAP_CREDIT },
+  labels: { layers: [DARK_BASE, DARK_NAMES], credit: MAP_CREDIT },
+  green: {
+    layers: [DARK_BASE, DARK_NAMES],
+    credit: MAP_CREDIT,
+    paint: (l) => {
+      const v = Math.max(0, l - 20);
+      return [4 + v * 0.2, 28 + v * 1.4, 18 + v * 0.6];
+    },
+  },
+  natural: { layers: [esri('World_Street_Map')], credit: MAP_CREDIT },
+};
+
+const tiles = new Map<string, TileEntry>();
+
+export function clearTileCache(): void {
+  tiles.clear();
+}
+
+function compose(images: HTMLImageElement[], paint?: (l: number) => [number, number, number]): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = images[0].width;
+  c.height = images[0].height;
+  const g = c.getContext('2d')!;
+  images.forEach((img) => g.drawImage(img, 0, 0));
+  if (paint) {
+    const data = g.getImageData(0, 0, c.width, c.height);
+    const d = data.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, gr, b] = paint(0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]);
+      d[i] = r;
+      d[i + 1] = gr;
+      d[i + 2] = b;
+    }
+    g.putImageData(data, 0, 0);
+  }
+  return c;
+}
+
+export function getTile(
+  z: number,
+  x: number,
+  y: number,
+  style: MapStyle,
+  onError?: () => void
+): TileEntry {
+  const key = `${style}:${z}/${x}/${y}`;
+  let e = tiles.get(key);
+  if (!e) {
+    const src = MAP_SOURCES[style];
+    e = { img: null, ok: false, done: Promise.resolve() };
+    e.done = Promise.all(
+      src.layers.map(
+        (url) =>
+          new Promise<HTMLImageElement>((res, rej) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => res(img);
+            img.onerror = rej;
+            img.src = url(z, x, y);
+          })
+      )
+    )
+      .then((images) => {
+        e!.img = compose(images, src.paint);
+        e!.ok = true;
+      })
+      .catch(() => {
+        onError?.();
+        setTimeout(() => tiles.delete(key), 5000);
+      });
+    tiles.set(key, e);
+  }
+  return e;
+}
+
+export interface VisibleTile {
+  z: number;
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+  size: number;
+}
+
+export function visibleTiles(c: CameraStep): VisibleTile[] {
+  const z = Math.max(3, Math.min(16, Math.floor(c.z)));
+  const n = 2 ** z;
+  const size = 256 * 2 ** (c.z - z);
+  const left = c.x * n - CANVAS_W / 2 / size;
+  const top = c.y * n - FOCUS_Y / size;
+  const list: VisibleTile[] = [];
+  for (let x = Math.floor(left); x < left + CANVAS_W / size; x++) {
+    for (let y = Math.floor(top); y < top + CANVAS_H / size; y++) {
+      if (x >= 0 && y >= 0 && x < n && y < n) {
+        list.push({ z, x, y, sx: (x - left) * size, sy: (y - top) * size, size });
+      }
+    }
+  }
+  return list;
+}
+
+export function drawMap(
+  ctx: CanvasRenderingContext2D,
+  c: CameraStep,
+  style: MapStyle,
+  onError?: () => void
+): void {
+  ctx.fillStyle = '#05070f';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  for (const t of visibleTiles(c)) {
+    const e = getTile(t.z, t.x, t.y, style, onError);
+    if (e.ok && e.img) {
+      ctx.drawImage(e.img, t.sx, t.sy, t.size + 1, t.size + 1);
+      continue;
+    }
+    for (let up = 1; up <= 4; up++) {
+      const k = 2 ** up;
+      const parent = tiles.get(`${style}:${t.z - up}/${Math.floor(t.x / k)}/${Math.floor(t.y / k)}`);
+      if (parent?.ok && parent.img) {
+        const s = parent.img.width / k;
+        ctx.drawImage(parent.img, (t.x % k) * s, (t.y % k) * s, s, s, t.sx, t.sy, t.size + 1, t.size + 1);
+        break;
+      }
+    }
+  }
+  ctx.fillStyle = 'rgba(4, 8, 24, .25)';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+}
+
+export async function prefetchTilesForCamera(
+  cameraPath: CameraStep[],
+  style: MapStyle
+): Promise<void> {
+  const needed = new Map<string, VisibleTile>();
+  for (let i = 0; i < cameraPath.length; i += 2) {
+    for (const t of visibleTiles(cameraPath[i])) {
+      needed.set(`${t.z}/${t.x}/${t.y}`, t);
+    }
+  }
+  const queue = [...needed.values()];
+  while (queue.length) {
+    const batch = queue.splice(0, 8).map((t) => getTile(t.z, t.x, t.y, style).done);
+    await Promise.race([Promise.all(batch), new Promise((r) => setTimeout(r, 4000))]);
+  }
+}

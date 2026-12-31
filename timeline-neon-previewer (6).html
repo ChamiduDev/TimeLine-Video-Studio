@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Neon Timeline 9:16</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: radial-gradient(circle at top, #101a33 0%, #03050b 65%) fixed; color: #f8fafc;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100vh; }
+  header { padding: 14px 16px; text-align: center; }
+  h1 { font-size: 20px; color: #7df9ff; text-shadow: 0 0 14px rgba(0,229,255,.7); }
+  header p, .hint { font-size: 13px; color: #94a3b8; line-height: 1.45; }
+  main { display: flex; flex-direction: column; gap: 14px; padding: 0 12px calc(90px + env(safe-area-inset-bottom)); max-width: 1100px; margin: 0 auto; }
+  .preview { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .stage { width: min(100%, 420px, calc(68vh * 9 / 16)); aspect-ratio: 9/16; border-radius: 22px; overflow: hidden; border: 1px solid #243257; box-shadow: 0 0 50px rgba(0,180,255,.2); }
+  canvas { width: 100%; height: 100%; display: block; }
+  #seek { width: min(100%, 420px); }
+  .settings { display: flex; flex-direction: column; gap: 10px; }
+  .card { background: rgba(12,18,34,.92); border: 1px solid #1c2945; border-radius: 16px; padding: 14px; }
+  summary { cursor: pointer; font-weight: 800; font-size: 15px; min-height: 28px; }
+  .body { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #94a3b8; min-width: 0; }
+  select, input[type=text], button { width: 100%; min-height: 46px; background: #111a30; color: #fff; border: 1px solid #2b3b60; border-radius: 12px; padding: 10px; font-size: 16px; }
+  input[type=color] { width: 100%; height: 46px; background: #111a30; border: 1px solid #2b3b60; border-radius: 12px; padding: 4px; cursor: pointer; }
+  input[type=range] { width: 100%; height: 32px; accent-color: #00e5ff; }
+  button { font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  button:disabled, select:disabled, input:disabled { opacity: .5; cursor: not-allowed; }
+  :focus-visible { outline: 2px solid #00e5ff; outline-offset: 2px; }
+  .dropzone { display: block; border: 2px dashed #00a7c4; border-radius: 16px; padding: 18px; text-align: center; cursor: pointer; background: rgba(0,229,255,.06); }
+  .dropzone.dragover { box-shadow: 0 0 24px rgba(0,229,255,.45) inset; }
+  .dropzone strong { display: block; margin-bottom: 4px; }
+  .controls { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(5,9,20,.96); border-top: 1px solid #1c2945; }
+  #playBtn { background: #0369a1; border: 0; }
+  #recBtn { background: #e11d48; border: 0; }
+  .status { font-size: 13px; color: #38bdf8; min-height: 18px; text-align: center; }
+  .list { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+  .item { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 9px 10px; border-radius: 10px; background: #080d1a; border-left: 3px solid; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; max-height: 150px; overflow: auto; }
+  .chips button { width: auto; min-height: 36px; padding: 6px 12px; font-size: 13px; border-radius: 20px; }
+  .chips button.off { opacity: .4; text-decoration: line-through; }
+  @media (min-width: 900px) {
+    main { display: grid; grid-template-columns: 420px 1fr; gap: 28px; align-items: start; padding-bottom: 24px; }
+    .settings { grid-column: 1; grid-row: 1; }
+    .preview { grid-column: 2; grid-row: 1; position: sticky; top: 12px; }
+    .stage { width: min(100%, 460px, calc((100vh - 230px) * 9 / 16)); }
+    .controls { position: static; width: min(100%, 460px); background: none; border: 0; padding: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Neon Timeline</h1>
+  <p>Turn your Google Timeline into a 9:16 travel video</p>
+</header>
+<main>
+  <section class="preview">
+    <div class="stage"><canvas id="reel" width="1080" height="1920"></canvas></div>
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Video position">
+    <div class="controls">
+      <button id="playBtn">Pause</button>
+      <button id="replayBtn">Replay</button>
+      <button id="recBtn">● Record</button>
+    </div>
+    <div class="status" id="status" aria-live="polite">Sample data</div>
+  </section>
+
+  <section class="settings">
+    <label class="dropzone" id="drop">
+      <strong>📂 Upload Timeline JSON</strong>
+      <span class="hint">Tap to choose a file, or drag and drop it here</span>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </label>
+
+    <details class="card" open>
+      <summary>🚗 Vehicle &amp; camera</summary>
+      <div class="body">
+        <div class="two">
+          <label class="field">3D vehicle<select id="vehicle"><option value="auto" selected>Auto (from file)</option><option value="car">🚗 Car</option><option value="bike">🏍️ Bike</option><option value="tuk">🛺 Tuk-tuk</option><option value="van">🚐 Van</option><option value="bus">🚌 Bus</option><option value="none">No vehicle</option></select></label>
+          <label class="field">Camera<select id="camera"><option value="chase" selected>Vehicle chase</option><option value="follow">Cinematic follow</option><option value="fit">Fit all trips</option><option value="island">Full Sri Lanka</option></select></label>
+        </div>
+        <label class="field">Vehicle size<input type="range" id="vsize" min="0.8" max="3" step="0.1" value="1.7"></label>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>🎬 Video style</summary>
+      <div class="body">
+        <label class="field">Video title<input type="text" id="title" value="MY SRI LANKA" maxlength="18"></label>
+        <div class="two">
+          <label class="field">Duration<select id="duration"><option value="15">15 seconds</option><option value="28" selected>28 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select></label>
+          <label class="field">Neon colors<select id="theme"><option value="rainbow" selected>Rainbow</option><option value="cyber">Cyber</option><option value="sunset">Sunset</option><option value="solid">Solid color</option></select></label>
+          <label class="field">Solid line color<input type="color" id="solid" value="#39ff14"></label>
+          <label class="field">Map style<select id="mapStyle"><option value="esri" selected>Dark gray</option><option value="labels">Dark with labels</option><option value="green">Green (dark neon)</option><option value="natural">Green (natural, light)</option></select></label>
+        </div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>📅 Trips</summary>
+      <div class="body">
+        <label class="field">Year<select id="year"></select></label>
+        <label class="field"><span>Minimum trip distance: <strong id="minVal">0.5 km</strong></span>
+          <input type="range" id="min" min="0" max="20" step="0.5" value="0.5"></label>
+        <div class="list" id="list"></div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>📍 Place names</summary>
+      <div class="body">
+        <label class="field">Names on map<select id="names"><option value="en" selected>English</option><option value="si">Sinhala</option><option value="off">Hide names</option></select></label>
+        <div class="hint" id="placeStatus"></div>
+        <div class="chips" id="chips"></div>
+        <p class="hint">Trip start and end coordinates are sent to OpenStreetMap to find names.</p>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const canvas = $("reel"), ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+const INTRO = 0.10, OUTRO = 0.14;          // share of the video for zoom in / zoom out
+const FOCUS_Y = H * 0.48;                  // where the camera centre sits on screen
+const ISLAND = [{ lat: 5.85, lng: 79.55 }, { lat: 9.92, lng: 82.0 }];
+const THEMES = {
+  rainbow: ["#00e5ff", "#ff2bd6", "#39ff14", "#ffe600", "#ff6a00", "#a855ff", "#00ffa3", "#ff3864"],
+  cyber: ["#00f0ff", "#ff2bd6", "#7b5cff"],
+  sunset: ["#ff3864", "#ff7a18", "#ffd319", "#ff2bd6"]
+};
+
+const SAMPLE = { semanticSegments: [
+  ["2026-10-07T08:41:07+05:30", "8.2948237°, 80.303198°", "8.3953949°, 80.3121535°", 13899.89],
+  ["2026-10-07T10:47:01+05:30", "8.3954976°, 80.3120611°", "8.2922666°, 80.29084°", 15180.72],
+  ["2026-10-14T07:45:30+05:30", "8.2936609°, 80.2925814°", "8.2948333°, 80.3031372°", 3757.61],
+  ["2026-10-18T11:00:17+05:30", "8.2948602°, 80.3031733°", "8.2926215°, 80.2915366°", 6511.73]
+].map(([startTime, a, b, distanceMeters]) => ({ startTime, activity: { start: { latLng: a }, end: { latLng: b }, distanceMeters } })) };
+
+let raw = SAMPLE, allTrips = [], trips = [], cameraPath = [];
+let clock = 0, last = performance.now(), paused = false, recorder = null;
+
+/* ---------- data ---------- */
+function parsePoint(v) {
+  if (!v) return null;
+  if (typeof v.lat === "number" && typeof v.lng === "number") return { lat: v.lat, lng: v.lng };
+  const s = typeof v === "string" ? v : (v.latLng || v.point);
+  if (typeof s !== "string") return null;
+  const [lat, lng] = s.replace(/geo:|°/g, "").split(",").map(parseFloat);
+  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+}
+
+function km(a, b) {
+  const r = Math.PI / 180;
+  const s = Math.sin((b.lat - a.lat) * r / 2) ** 2 +
+    Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lng - a.lng) * r / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(s));
+}
+const length = (pts) => pts.reduce((sum, p, i) => i ? sum + km(pts[i - 1], p) : 0, 0);
+
+// Web Mercator, 0..1
+function merc(p) {
+  const r = p.lat * Math.PI / 180;
+  return { x: (p.lng + 180) / 360, y: (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 };
+}
+
+function extract(json) {
+  const segs = Array.isArray(json) ? json : (json?.semanticSegments || []);
+  const path = [];   // every GPS breadcrumb, with time
+  for (const s of segs) {
+    for (const q of s.timelinePath || []) {
+      const p = parsePoint(q);
+      let t = Date.parse(q.time);
+      if (!Number.isFinite(t)) t = Date.parse(s.startTime) + Number(q.durationMinutesOffsetFromStartTime || 0) * 60000;
+      if (p && Number.isFinite(t)) path.push({ ...p, t });
+    }
+  }
+  path.sort((a, b) => a.t - b.t);
+  const firstAfter = (t) => {
+    let lo = 0, hi = path.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; path[m].t < t ? lo = m + 1 : hi = m; }
+    return lo;
+  };
+
+  const out = [];
+  for (const s of segs) {
+    const a = parsePoint(s.activity?.start), b = parsePoint(s.activity?.end);
+    if (!a || !b) continue;
+    const t0 = Date.parse(s.startTime), t1 = Date.parse(s.endTime);
+    const mid = [];
+    if (Number.isFinite(t0) && Number.isFinite(t1)) {
+      for (let i = firstAfter(t0); i < path.length && path[i].t <= t1; i++) mid.push(path[i]);
+    }
+    const points = [a, ...mid, b];
+    const d = Number(s.activity.distanceMeters);
+    out.push({ date: (s.startTime || "").slice(0, 10), points, km: d > 0 ? d / 1000 : length(points), type: s.activity.topCandidate?.type || "" });
+  }
+  if (!out.length) {   // file has only paths
+    for (const s of segs) {
+      const points = (s.timelinePath || []).map(parsePoint).filter(Boolean);
+      if (points.length > 1) out.push({ date: (s.startTime || "").slice(0, 10), points, km: length(points) });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/* ---------- place names ---------- */
+// used only when the online lookup fails
+const TOWNS = [["Colombo",6.934,79.850],["Negombo",7.209,79.838],["Katunayake",7.170,79.873],["Gampaha",7.092,79.999],["Kalutara",6.583,79.961],["Kandy",7.291,80.636],["Matale",7.467,80.623],["Nuwara Eliya",6.950,80.789],["Galle",6.033,80.217],["Matara",5.949,80.535],["Hambantota",6.124,81.119],["Ratnapura",6.683,80.399],["Kegalle",7.251,80.346],["Kurunegala",7.487,80.365],["Puttalam",8.036,79.828],["Chilaw",7.576,79.795],["Anuradhapura",8.311,80.404],["Mihintale",8.351,80.503],["Nochchiyagama",8.267,80.208],["Kekirawa",8.040,80.598],["Medawachchiya",8.539,80.494],["Thambuttegama",8.153,80.298],["Dambulla",7.860,80.652],["Sigiriya",7.957,80.760],["Polonnaruwa",7.940,81.000],["Vavuniya",8.751,80.497],["Mannar",8.981,79.904],["Kilinochchi",9.383,80.400],["Jaffna",9.662,80.026],["Mullaitivu",9.267,80.814],["Trincomalee",8.587,81.215],["Batticaloa",7.717,81.700],["Ampara",7.297,81.682],["Badulla",6.993,81.055],["Bandarawela",6.829,80.988],["Ella",6.867,81.047],["Monaragala",6.873,81.351],["Kataragama",6.414,81.333]];
+let places = [], lookupRun = 0;
+const hidden = new Set();
+const names = new Map();                       // lookup cache
+try { for (const [k, v] of JSON.parse(localStorage.getItem("placeNames") || "[]")) names.set(k, v); } catch {}
+
+const cacheKey = (p) => `${$("names").value}:${p.lat.toFixed(3)},${p.lng.toFixed(3)}`;
+
+function nearestTown(p) {
+  let best = null, d = 6;
+  for (const [name, lat, lng] of TOWNS) {
+    const x = km(p, { lat, lng });
+    if (x < d) { d = x; best = name; }
+  }
+  return best;
+}
+
+async function lookup(p) {
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&lat=${p.lat}&lon=${p.lng}&accept-language=${$("names").value}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(res.status);
+  const a = (await res.json()).address || {};
+  return a.city || a.town || a.village || a.suburb || a.hamlet || a.county || null;
+}
+
+async function findPlaces() {
+  const run = ++lookupRun;
+  places = [];
+  renderChips();
+  $("placeStatus").textContent = "";
+  if ($("names").value === "off") return;
+
+  // group trip start and end points that are close together
+  const spots = [];
+  for (const t of trips) {
+    for (const [i, at] of [[0, t.from], [t.points.length - 1, t.to]]) {
+      const p = t.points[i];
+      const near = spots.find(q => km(q.p, p) < 1.5);
+      if (near) near.visits++;
+      else spots.push({ p, m: t.m[i], at, visits: 1 });
+    }
+  }
+  spots.sort((a, b) => b.visits - a.visits);
+  const list = spots.slice(0, 80);
+
+  let online = true, n = 0;
+  for (const spot of list) {
+    const key = cacheKey(spot.p);
+    let name = names.get(key);
+    if (!name && online) {
+      try {
+        name = await lookup(spot.p);
+        if (name) names.set(key, name);
+        await new Promise(r => setTimeout(r, 1100));   // server limit: 1 per second
+      } catch { online = false; }
+    }
+    if (run !== lookupRun) return;
+    name = name || nearestTown(spot.p);
+    n++;
+    $("placeStatus").textContent = `Finding names ${n}/${list.length}`;
+    if (!name) continue;
+    const same = places.find(q => q.name === name);
+    if (same) { same.visits += spot.visits; same.at = Math.min(same.at, spot.at); }
+    else places.push({ name, m: spot.m, at: spot.at, visits: spot.visits });
+    places.sort((a, b) => b.visits - a.visits);
+    renderChips();
+  }
+  try { localStorage.setItem("placeNames", JSON.stringify([...names])); } catch {}
+  $("placeStatus").textContent = online
+    ? `${places.length} places. Tap a name to hide it.`
+    : "Could not get names online. Showing main towns only.";
+}
+
+function renderChips() {
+  $("chips").replaceChildren(...places.map(q => {
+    const b = document.createElement("button");
+    b.textContent = q.name;
+    b.className = hidden.has(q.name) ? "off" : "";
+    b.onclick = () => { hidden.has(q.name) ? hidden.delete(q.name) : hidden.add(q.name); renderChips(); };
+    return b;
+  }));
+}
+
+function drawPlaces(c, p) {
+  const s = 256 * 2 ** c.z, used = [];
+  ctx.save();
+  ctx.font = "800 34px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  for (const q of places) {
+    if (hidden.has(q.name) || p < q.at) continue;
+    const x = (q.m.x - c.x) * s + W / 2, y = (q.m.y - c.y) * s + FOCUS_Y;
+    if (x < 0 || x > W || y < 260 || y > H - 440) continue;
+    const w = ctx.measureText(q.name).width + 36;
+    const left = x + 22 + w > W - 20 ? x - 22 - w : x + 22;
+    // try beside, above, then below so that labels do not overlap
+    const top = [-28, -92, 36].map(o => y + o).find(t =>
+      !used.some(r => left < r.x + r.w && left + w > r.x && t < r.y + 56 && t + 56 > r.y));
+    if (top === undefined) continue;
+    used.push({ x: left, y: top, w });
+    ctx.globalAlpha = Math.min(1, (p - q.at) / 0.02 + 0.2);
+    disc({ x, y }, 8, "#ffffff", ctx.globalAlpha, 20);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(5,9,22,.85)";
+    ctx.strokeStyle = "#00e5ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.rect(left, top, w, 56);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(q.name, left + 18, top + 40);
+  }
+  ctx.restore();
+}
+
+/* ---------- prepare trips + timing ---------- */
+function prepare() {
+  const year = $("year").value, min = Number($("min").value), colors = $("theme").value === "solid" ? [$("solid").value] : THEMES[$("theme").value];
+  trips = allTrips
+    .filter(t => (year === "all" || t.date.startsWith(year)) && t.km >= min)
+    .map((t, i) => {
+      const m = t.points.map(merc);
+      const cum = [0];
+      for (let k = 1; k < m.length; k++) cum.push(cum[k - 1] + Math.hypot(m[k].x - m[k - 1].x, m[k].y - m[k - 1].y));
+      return { ...t, id: i + 1, color: colors[i % colors.length], m, cum };
+    });
+  // longer trips get more screen time
+  const weights = trips.map(t => Math.sqrt(t.km + 1));
+  const total = weights.reduce((a, b) => a + b, 0);
+  let acc = 0;
+  trips.forEach((t, i) => {
+    t.from = INTRO + (acc / total) * (1 - INTRO - OUTRO);
+    acc += weights[i];
+    t.to = INTRO + (acc / total) * (1 - INTRO - OUTRO);
+  });
+  buildCamera();
+  fillList();
+  findPlaces();
+  restart();
+}
+
+/* ---------- camera ---------- */
+function frame(points, maxZoom) {
+  let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+  for (const p of points) {
+    x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x);
+    y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+  }
+  const zoom = Math.log2(Math.min((W - 200) / Math.max(x1 - x0, 1e-9), (H - 800) / Math.max(y1 - y0, 1e-9)) / 256);
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Math.min(zoom, maxZoom) };
+}
+
+const STEPS = 600;
+function buildCamera() {
+  const mode = $("camera").value;
+  const island = frame(ISLAND.map(merc), 12);
+  const fit = trips.length ? frame(trips.flatMap(t => t.m), 14) : island;
+  const targets = [];
+  for (let i = 0; i <= STEPS; i++) {
+    const p = i / STEPS;
+    let c = mode === "island" ? island : fit;
+    if (mode === "chase" && trips.length) {
+      if (p < INTRO * 0.4) c = island;
+      else if (p > 1 - OUTRO * 0.8) c = fit;
+      else {
+        const t = trips.find(q => p <= q.to) || trips[trips.length - 1];
+        const f = Math.max(0, Math.min(1, (p - t.from) / (t.to - t.from)));
+        const pts = partial(t, ease(f)), at = pts[pts.length - 1];
+        c = { x: at.x, y: at.y, z: Math.max(9, Math.min(13.5, frame(t.m, 14).z + 0.6)) };
+      }
+    }
+    if (mode === "follow") {
+      if (p < INTRO * 0.4) c = island;
+      else if (p > 1 - OUTRO * 0.8) c = fit;
+      else {
+        const near = trips.filter(t => t.to >= p - 0.025 && t.from <= p + 0.06);
+        if (near.length) c = frame(near.flatMap(t => t.m), 14);
+        else if (trips.length) c = frame(trips[p < 0.5 ? 0 : trips.length - 1].m, 14);
+      }
+    }
+    targets.push(c);
+  }
+  // moving average, applied twice, for a smooth camera
+  const smooth = (arr, r = 16) => arr.map((_, i) => {
+    const sum = { x: 0, y: 0, z: 0 };
+    for (let k = -r; k <= r; k++) {
+      const c = arr[Math.max(0, Math.min(STEPS, i + k))];
+      sum.x += c.x; sum.y += c.y; sum.z += c.z;
+    }
+    return { x: sum.x / (2 * r + 1), y: sum.y / (2 * r + 1), z: sum.z / (2 * r + 1) };
+  });
+  cameraPath = mode === "chase" ? smooth(targets, 9) : smooth(smooth(targets));
+}
+const cameraAt = (p) => cameraPath[Math.round(Math.max(0, Math.min(1, p)) * STEPS)];
+
+/* ---------- map tiles ---------- */
+const tiles = new Map();
+const esri = (name) => (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/${name}/MapServer/tile/${z}/${y}/${x}`;
+const DARK_BASE = esri("Canvas/World_Dark_Gray_Base"), DARK_NAMES = esri("Canvas/World_Dark_Gray_Reference");
+const CREDIT = "Tiles © Esri and its data providers";
+const SOURCES = {
+  esri: { layers: [DARK_BASE], credit: CREDIT },
+  labels: { layers: [DARK_BASE, DARK_NAMES], credit: CREDIT },
+  green: {
+    layers: [DARK_BASE, DARK_NAMES], credit: CREDIT,
+    paint: (l) => { const v = Math.max(0, l - 20); return [4 + v * 0.2, 28 + v * 1.4, 18 + v * 0.6]; }
+  },
+  natural: { layers: [esri("World_Street_Map")], credit: CREDIT }
+};
+const source = () => SOURCES[$("mapStyle").value];
+
+// join the map layers into one tile and recolor it once, when it loads
+function compose(images, paint) {
+  const c = document.createElement("canvas");
+  c.width = images[0].width;
+  c.height = images[0].height;
+  const g = c.getContext("2d");
+  images.forEach(img => g.drawImage(img, 0, 0));
+  if (paint) {
+    const data = g.getImageData(0, 0, c.width, c.height), d = data.data;
+    for (let i = 0; i < d.length; i += 4) {
+      [d[i], d[i + 1], d[i + 2]] = paint(0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]);
+    }
+    g.putImageData(data, 0, 0);
+  }
+  return c;
+}
+function tile(z, x, y) {
+  const key = `${z}/${x}/${y}`;
+  let e = tiles.get(key);
+  if (!e) {
+    const src = source();
+    e = { img: null, ok: false };
+    e.done = Promise.all(src.layers.map(url => new Promise((res, rej) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => res(img);
+      img.onerror = rej;
+      img.src = url(z, x, y);
+    }))).then(images => {
+      e.img = compose(images, src.paint);
+      e.ok = true;
+    }).catch(() => {
+      if (!recorder) $("status").textContent = "Map is not loading. Check your internet or change the map style.";
+      setTimeout(() => tiles.delete(key), 5000);
+    });
+    tiles.set(key, e);
+  }
+  return e;
+}
+
+function visibleTiles(c) {
+  const z = Math.max(3, Math.min(16, Math.floor(c.z)));
+  const n = 2 ** z, size = 256 * 2 ** (c.z - z);
+  const left = c.x * n - (W / 2) / size, top = c.y * n - FOCUS_Y / size;
+  const list = [];
+  for (let x = Math.floor(left); x < left + W / size; x++) {
+    for (let y = Math.floor(top); y < top + H / size; y++) {
+      if (x >= 0 && y >= 0 && x < n && y < n) list.push({ z, x, y, sx: (x - left) * size, sy: (y - top) * size, size });
+    }
+  }
+  return list;
+}
+
+function drawMap(c) {
+  ctx.fillStyle = "#05070f";
+  ctx.fillRect(0, 0, W, H);
+  for (const t of visibleTiles(c)) {
+    const e = tile(t.z, t.x, t.y);
+    if (e.ok) { ctx.drawImage(e.img, t.sx, t.sy, t.size + 1, t.size + 1); continue; }
+    // while loading, stretch a lower zoom tile
+    for (let up = 1; up <= 4; up++) {
+      const k = 2 ** up, parent = tiles.get(`${t.z - up}/${Math.floor(t.x / k)}/${Math.floor(t.y / k)}`);
+      if (parent?.ok) {
+        const s = parent.img.width / k;
+        ctx.drawImage(parent.img, (t.x % k) * s, (t.y % k) * s, s, s, t.sx, t.sy, t.size + 1, t.size + 1);
+        break;
+      }
+    }
+  }
+  ctx.fillStyle = "rgba(4, 8, 24, .25)";
+  ctx.fillRect(0, 0, W, H);
+}
+
+/* ---------- neon drawing ---------- */
+const ease = (t) => t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+
+function partial(t, f) {      // part of the route, by distance
+  const goal = t.cum[t.cum.length - 1] * f, out = [t.m[0]];
+  for (let i = 1; i < t.m.length; i++) {
+    if (t.cum[i] <= goal) { out.push(t.m[i]); continue; }
+    const r = (goal - t.cum[i - 1]) / (t.cum[i] - t.cum[i - 1]);
+    const a = t.m[i - 1], b = t.m[i];
+    out.push({ x: a.x + (b.x - a.x) * r, y: a.y + (b.y - a.y) * r });
+    break;
+  }
+  return out;
+}
+
+function stroke(pts, color, width, alpha, blur = 0) {
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = blur;
+  ctx.beginPath();
+  pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+  ctx.stroke();
+}
+
+function disc(p, r, color, alpha = 1, blur = 0) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = blur;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawRoutes(c, p, seconds) {
+  const s = 256 * 2 ** c.z;
+  const screen = (m) => ({ x: (m.x - c.x) * s + W / 2, y: (m.y - c.y) * s + FOCUS_Y });
+  ctx.save();
+  ctx.lineCap = ctx.lineJoin = "round";
+  for (const t of trips) {
+    if (p <= t.from) continue;
+    const f = Math.min(1, (p - t.from) / (t.to - t.from));
+    const pts = partial(t, ease(f)).map(screen);
+    const live = f < 1;
+    ctx.globalCompositeOperation = "lighter";
+    stroke(pts, t.color, 30, live ? 0.14 : 0.07);
+    stroke(pts, t.color, 12, live ? 0.75 : 0.5, live ? 36 : 18);
+    ctx.globalCompositeOperation = "source-over";
+    stroke(pts, t.color, 7, 1);
+    stroke(pts, "#ffffff", 2.5, live ? 0.95 : 0.6);
+    disc(screen(t.m[0]), 9, t.color, 1, 18);
+    const head = pts[pts.length - 1];
+    if (live && $("vehicle").value !== "none") continue;
+    if (live) {
+      const pulse = (seconds * 1.6) % 1;
+      ctx.globalAlpha = 1 - pulse;
+      ctx.strokeStyle = t.color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, 18 + pulse * 46, 0, Math.PI * 2);
+      ctx.stroke();
+      disc(head, 17, t.color, 1, 45);
+      disc(head, 9, "#ffffff", 1, 20);
+    } else {
+      disc(head, 9, t.color, 1, 18);
+      disc(head, 4, "#ffffff");
+    }
+  }
+  ctx.restore();
+}
+
+/* ---------- 3D vehicles ---------- */
+// every part is a side profile [x = forward, z = up] extruded across the width y0..y1
+const box = (x0, x1, y0, y1, z0, z1, color) => ({ side: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], y0, y1, color });
+const shape = (side, y0, y1, color) => ({ side, y0, y1, color });
+const deco = (part, ...extra) => ({ ...part, deco: extra });          // details drawn on top of a part
+const round = (x, z, r) => Array.from({ length: 14 }, (_, i) => [x + r * Math.cos(i * Math.PI / 7), z + r * Math.sin(i * Math.PI / 7)]);
+const wheel = (x, y, r, w = 10) => {
+  const caps = (y === 0 ? [-1, 1] : [Math.sign(y)]).flatMap(k => {
+    const face = y + k * w / 2;
+    return [shape(round(x, r, r * 0.6), face, face + k, "#dbe7ff"), shape(round(x, r, r * 0.22), face + k, face + k * 2, DARK)];
+  });
+  return deco(shape(round(x, r, r), y - w / 2, y + w / 2, "#141a29"), ...caps);
+};
+const wheels = (xs, y, r) => xs.flatMap(x => [wheel(x, -y, r), wheel(x, y, r)]);
+const sides = (w, make) => [make(-w - 1, -w), make(w, w + 1)];          // same detail on both sides
+const lights = (front, back, w, z) => [-1, 1].flatMap(k => [
+  box(front, front + 3, k * w - 6, k * w + 6, z, z + 7, LAMP),
+  box(back - 3, back, k * w - 6, k * w + 6, z, z + 7, TAIL)
+]);
+const GLASS = "#8fdcff", LAMP = "#fff6a8", TAIL = "#ff2b4a", DARK = "#2a3350", SKIN = "#e8b48c", WHITE = "#f4f8ff", CHROME = "#b8c4dc";
+
+const MODELS = {
+  car: (c) => [
+    ...wheels([-34, 35], 27, 14),
+    deco(shape([[-56, 12], [54, 12], [59, 21], [54, 29], [34, 33], [-50, 35], [-58, 28]], -26, 26, c),
+      ...sides(26, (a, b) => box(-52, 52, a, b, 22, 25, WHITE))),
+    deco(shape([[-36, 34], [27, 33], [8, 52], [-23, 53]], -23, 23, GLASS),
+      ...sides(23, (a, b) => box(-9, -5, a, b, 34, 52, c))),
+    shape([[-25, 52], [9, 52], [3, 57], [-20, 57]], -22, 22, c),
+    box(-58, -46, -24, 24, 39, 43, DARK),
+    ...lights(55, -55, 16, 19)
+  ],
+  van: (c) => [
+    ...wheels([-35, 36], 27, 14),
+    deco(shape([[-56, 12], [55, 12], [59, 22], [55, 33], [38, 39], [-56, 39]], -26, 26, c),
+      ...sides(26, (a, b) => box(-52, 50, a, b, 26, 29, WHITE))),
+    deco(shape([[-55, 39], [38, 39], [26, 62], [-55, 62]], -25, 25, GLASS),
+      ...[-34, -6].flatMap(x => sides(25, (a, b) => box(x, x + 4, a, b, 39, 62, c)))),
+    shape([[-57, 62], [27, 62], [21, 69], [-52, 69]], -26, 26, c),
+    ...lights(56, -56, 16, 19)
+  ],
+  bus: (c) => [
+    ...wheels([-48, 46], 30, 15),
+    deco(box(-74, 74, -29, 29, 14, 40, c), ...sides(29, (a, b) => box(-72, 72, a, b, 25, 30, WHITE))),
+    deco(box(-72, 72, -28, 28, 40, 64, GLASS),
+      ...[-46, -18, 10, 38].flatMap(x => sides(28, (a, b) => box(x, x + 5, a, b, 40, 64, c)))),
+    deco(shape([[-74, 64], [74, 64], [68, 74], [-68, 74]], -29, 29, c), box(-30, 30, -16, 16, 74, 79, CHROME)),
+    ...lights(74, -74, 18, 19)
+  ],
+  tuk: (c) => [
+    wheel(38, 0, 13), ...wheels([-26], 25, 13),
+    deco(shape([[-42, 13], [28, 13], [46, 25], [36, 36], [-42, 36]], -23, 23, c),
+      ...sides(23, (a, b) => box(-40, 28, a, b, 24, 28, WHITE))),
+    box(-42, -31, -22, 22, 36, 60, c),
+    box(13, 18, -21, 21, 36, 59, GLASS),
+    box(-12, -2, -10, 10, 36, 52, DARK),
+    shape([[-46, 59], [28, 59], [17, 70], [-38, 70]], -25, 25, DARK),
+    box(43, 48, -6, 6, 23, 31, LAMP),
+    box(-45, -42, -18, -9, 24, 31, TAIL), box(-45, -42, 9, 18, 24, 31, TAIL)
+  ],
+  bike: (c) => [
+    wheel(-31, 0, 17, 9), wheel(33, 0, 17, 9),
+    box(-44, -8, 7, 12, 14, 19, CHROME),
+    deco(shape([[-34, 24], [16, 18], [33, 38], [10, 44], [-36, 36]], -9, 9, c), ...sides(9, (a, b) => box(-22, 14, a, b, 29, 32, WHITE))),
+    box(-30, -4, -7, 7, 39, 43, DARK),
+    box(24, 31, -18, 18, 44, 48, CHROME),
+    shape([[-18, 42], [-1, 42], [14, 64], [-3, 68]], -10, 10, DARK),
+    box(3, 25, -13, -8, 53, 58, DARK), box(3, 25, 8, 13, 53, 58, DARK),
+    deco(shape(round(5, 76, 12), -10, 10, c), box(12, 18, -8, 8, 73, 79, GLASS)),
+    box(36, 42, -6, 6, 33, 42, LAMP)
+  ],
+  walk: (c) => [
+    box(-7, 7, -12, -3, 0, 28, DARK), box(-7, 7, 3, 12, 0, 28, DARK),
+    box(-9, 9, -15, 15, 28, 58, c),
+    box(-18, -9, -11, 11, 34, 54, WHITE),
+    shape(round(0, 70, 11), -10, 10, SKIN)
+  ]
+};
+const AUTO = { MOTORCYCLING: "bike", CYCLING: "bike", WALKING: "walk", RUNNING: "walk", IN_BUS: "bus", IN_TRAIN: "bus", IN_PASSENGER_VEHICLE: "car" };
+
+const shade = (hex, k) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${[16, 8, 0].map(b => Math.min(255, Math.round(((n >> b) & 255) * k))).join(",")})`;
+};
+
+function drawModel(parts, x, y, angle, scale) {
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const world = (mx, my, mz) => [mx * cos - my * sin, mx * sin + my * cos, mz];
+  const depth = (v) => v[1] * 0.8 + v[2] * 0.6;                       // towards the viewer
+  const screen = (v) => [x + v[0] * scale, y + (v[1] * 0.6 - v[2] * 0.8) * scale];
+  const mean = (vs) => [0, 1, 2].map(i => vs.reduce((a, v) => a + v[i], 0) / vs.length);
+
+  const build = (part) => {
+    const a = part.side.map(([px, pz]) => world(px, part.y0, pz));
+    const b = part.side.map(([px, pz]) => world(px, part.y1, pz));
+    const faces = [a, b, ...a.map((v, i) => { const j = (i + 1) % a.length; return [v, a[j], b[j], b[i]]; })];
+    return { color: part.color, faces, mid: mean([...a, ...b]), deco: (part.deco || []).map(build) };
+  };
+  const byDepth = (m, n) => depth(m.mid) - depth(n.mid);
+  const paint = (part) => {
+    for (const f of part.faces) {
+      const u = f[1].map((v, i) => v - f[0][i]), w = f[2].map((v, i) => v - f[0][i]);
+      let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const out = mean(f).map((v, i) => v - part.mid[i]);
+      if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0) n = n.map(v => -v);
+      const len = Math.hypot(...n) || 1;
+      if (depth(n) / len <= 0.01) continue;                           // back face
+      const dot = Math.max(0, (-0.4 * n[0] + 0.3 * n[1] + 0.85 * n[2]) / len);
+      const light = 0.5 + 0.55 * dot + 0.25 * dot ** 8;               // small shine
+      const pts = f.map(screen);
+      ctx.fillStyle = shade(part.color, light);
+      ctx.strokeStyle = shade(part.color, light * (f.length > 4 ? 1 : 1.2));   // soft edge highlight
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    part.deco.sort(byDepth).forEach(paint);
+  };
+  parts.map(build).sort(byDepth).forEach(paint);
+}
+
+function drawVehicle(c, p, seconds) {
+  const choice = $("vehicle").value;
+  if (choice === "none" || !trips.length) return;
+  const t = trips.find(q => p <= q.to) || trips[trips.length - 1];
+  const f = ease(Math.max(0, Math.min(1, (p - t.from) / (t.to - t.from))));
+  const s = 256 * 2 ** c.z;
+  const at = (g) => {
+    const pts = partial(t, g), m = pts[pts.length - 1];
+    return { x: (m.x - c.x) * s + W / 2, y: (m.y - c.y) * s + FOCUS_Y };
+  };
+  const here = at(f);
+  // look a little behind and ahead so that turns are smooth
+  const a = at(Math.max(0, f - 0.03)), b = at(Math.min(1, f + 0.03));
+  const angle = Math.atan2(b.y - a.y, b.x - a.x);
+  const scale = Number($("vsize").value);
+  const name = choice === "auto" ? (AUTO[t.type] || "car") : choice;
+
+  ctx.save();
+  ctx.translate(here.x, here.y);
+  ctx.scale(1, 0.6);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = "lighter";
+  const beam = ctx.createLinearGradient(40 * scale, 0, 230 * scale, 0);
+  beam.addColorStop(0, "rgba(255,246,168,.45)");
+  beam.addColorStop(1, "rgba(255,246,168,0)");
+  ctx.fillStyle = beam;
+  ctx.beginPath();
+  ctx.moveTo(40 * scale, 0);
+  ctx.lineTo(230 * scale, -60 * scale);
+  ctx.lineTo(230 * scale, 60 * scale);
+  ctx.fill();
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 95 * scale);
+  glow.addColorStop(0, t.color + "cc");
+  glow.addColorStop(1, t.color + "00");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, 95 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  const bounce = f > 0 && f < 1 ? Math.abs(Math.sin(seconds * 14)) * 2.5 : 0;
+  ctx.save();
+  ctx.lineJoin = "round";
+  drawModel(MODELS[name](t.color), here.x, here.y - bounce, angle, scale);
+  ctx.restore();
+}
+
+/* ---------- overlay ---------- */
+function text(str, x, y, size, color, weight = 700, glow = 0, align = "left") {
+  ctx.font = `${weight} ${size}px system-ui, sans-serif`;
+  ctx.textAlign = align;
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = glow;
+  ctx.fillText(str, x, y);
+  ctx.shadowBlur = 0;
+}
+
+function fade(y, h, down) {
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(down ? 0 : 1, "rgba(3,5,14,.96)");
+  g.addColorStop(down ? 1 : 0, "rgba(3,5,14,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, y, W, h);
+}
+
+const niceDate = (d) => {
+  const x = new Date(d + "T00:00:00");
+  return isNaN(x) ? d : x.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+};
+
+function drawOverlay(p) {
+  fade(0, 330, true);
+  fade(H - 520, 520, false);
+  const year = $("year").value;
+  text($("title").value.toUpperCase(), 70, 150, 68, "#ffffff", 900, 24);
+  text(year === "all" ? "ALL TIME" : year + " TIMELINE", 70, 208, 30, "#7df9ff", 700, 12);
+
+  let done = 0, count = 0, current = trips[0];
+  for (const t of trips) {
+    if (p <= t.from) break;
+    done += t.km * ease(Math.min(1, (p - t.from) / (t.to - t.from)));
+    current = t;
+    count++;
+  }
+  const color = current?.color || "#00e5ff";
+  text(done.toFixed(1), 70, H - 270, 140, "#ffffff", 900, 30);
+  const numberWidth = ctx.measureText(done.toFixed(1)).width;
+  text("km", 90 + numberWidth, H - 270, 52, color, 800, 18);
+  text(`${count} / ${trips.length} trips`, W - 70, H - 270, 34, "#94a3b8", 600, 0, "right");
+
+  // timeline bar, one neon piece per trip
+  const x = 70, w = W - 140, y = H - 190;
+  ctx.fillStyle = "rgba(148,163,184,.2)";
+  ctx.fillRect(x, y, w, 8);
+  const span = 1 - INTRO - OUTRO;
+  for (const t of trips) {
+    if (p <= t.from) break;
+    const a = (t.from - INTRO) / span, b = (Math.min(p, t.to) - INTRO) / span;
+    ctx.fillStyle = ctx.shadowColor = t.color;
+    ctx.shadowBlur = 16;
+    ctx.fillRect(x + a * w, y, Math.max(1, (b - a) * w - (trips.length < 60 ? 4 : 0)), 8);
+  }
+  ctx.shadowBlur = 0;
+  const knob = Math.max(0, Math.min(1, (p - INTRO) / span));
+  ctx.save();
+  disc({ x: x + knob * w, y: y + 4 }, 13, "#ffffff", 1, 24);
+  ctx.restore();
+
+  if (current) text(niceDate(current.date), 70, H - 112, 40, "#e2e8f0", 700);
+  else text("No trips", 70, H - 112, 40, "#e2e8f0");
+  text(source().credit, W - 70, H - 36, 22, "#64748b", 500, 0, "right");
+}
+
+/* ---------- loop ---------- */
+function loop(now) {
+  const dur = Number($("duration").value);
+  if (!paused) clock = Math.min(dur, clock + Math.max(0, now - last) / 1000);
+  last = now;
+  const p = clock / dur;
+  $("seek").value = p * 1000;
+  if (cameraPath.length) {
+    const c = cameraAt(p);
+    drawMap(c);
+    drawRoutes(c, p, clock);
+    drawPlaces(c, p);
+    drawVehicle(c, p, clock);
+    drawOverlay(p);
+  }
+  if (recorder?.state === "recording" && clock >= dur) {
+    const r = recorder;
+    setTimeout(() => r.state === "recording" && r.stop(), 1200);
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ---------- UI ---------- */
+function restart() {
+  clock = 0;
+  paused = false;
+  last = performance.now();
+  $("playBtn").textContent = "Pause";
+}
+
+function fillList() {
+  const list = $("list");
+  list.replaceChildren(...trips.slice(0, 300).map(t => {
+    const row = document.createElement("div"), a = document.createElement("span"), b = document.createElement("strong");
+    row.className = "item";
+    row.style.borderColor = t.color;
+    a.textContent = `#${t.id} • ${t.date}`;
+    b.textContent = `${t.km.toFixed(1)} km`;
+    row.append(a, b);
+    return row;
+  }));
+}
+
+function load(json, label) {
+  const found = extract(json);
+  if (!found.length) { $("status").textContent = "No trips found in this file."; return; }
+  raw = json;
+  allTrips = found;
+  const years = [...new Set(found.map(t => t.date.slice(0, 4)).filter(Boolean))].sort().reverse();
+  $("year").replaceChildren(...years.map(y => new Option(y, y)), new Option("All years", "all"));
+  prepare();
+  $("status").textContent = label;
+}
+
+function handleFile(file) {
+  if (!file || recorder) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try { load(JSON.parse(reader.result), `Loaded: ${file.name}`); }
+    catch (err) { console.error(err); $("status").textContent = "This is not a valid JSON file."; }
+  };
+  reader.readAsText(file);
+}
+
+async function record() {
+  if (!window.MediaRecorder || !canvas.captureStream) {
+    $("status").textContent = "This browser cannot record video. Please use Chrome.";
+    return;
+  }
+  const controls = document.querySelectorAll("select, input, button");
+  controls.forEach(el => el.disabled = true);
+  $("status").textContent = "Loading map...";
+
+  const needed = new Map();
+  for (let i = 0; i <= STEPS; i += 2) {
+    for (const t of visibleTiles(cameraPath[i])) needed.set(`${t.z}/${t.x}/${t.y}`, t);
+  }
+  const queue = [...needed.values()];
+  while (queue.length) {
+    const batch = queue.splice(0, 8).map(t => tile(t.z, t.x, t.y).done);
+    await Promise.race([Promise.all(batch), new Promise(r => setTimeout(r, 4000))]);
+  }
+
+  const type = ["video/mp4;codecs=avc1.64002A", "video/webm;codecs=vp9", "video/webm"]
+    .find(m => MediaRecorder.isTypeSupported(m));
+  const stream = canvas.captureStream(30);
+  const chunks = [];
+  recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12000000 });
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    const ext = type.startsWith("video/mp4") ? "mp4" : "webm";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(chunks, { type: type.split(";")[0] }));
+    a.download = `neon-timeline-9x16.${ext}`;
+    a.click();
+    stream.getTracks().forEach(t => t.stop());
+    recorder = null;
+    controls.forEach(el => el.disabled = false);
+    $("status").textContent = `${ext.toUpperCase()} video saved.`;
+  };
+  restart();
+  recorder.start();
+  $("status").textContent = "Recording... keep this screen open.";
+}
+
+$("drop").addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("dragover"); });
+$("drop").addEventListener("dragleave", () => $("drop").classList.remove("dragover"));
+$("drop").addEventListener("drop", e => {
+  e.preventDefault();
+  $("drop").classList.remove("dragover");
+  handleFile(e.dataTransfer.files[0]);
+});
+$("file").addEventListener("change", e => handleFile(e.target.files[0]));
+["year", "theme", "camera"].forEach(id => $(id).addEventListener("change", prepare));
+$("mapStyle").addEventListener("change", () => tiles.clear());
+$("names").addEventListener("change", findPlaces);
+$("solid").addEventListener("input", () => {
+  $("theme").value = "solid";
+  trips.forEach(t => t.color = $("solid").value);
+  fillList();
+});
+$("duration").addEventListener("change", restart);
+$("min").addEventListener("input", () => { $("minVal").textContent = `${$("min").value} km`; prepare(); });
+$("playBtn").addEventListener("click", () => {
+  if (clock >= Number($("duration").value)) return restart();
+  paused = !paused;
+  $("playBtn").textContent = paused ? "Play" : "Pause";
+});
+$("seek").addEventListener("input", () => {
+  paused = true;
+  clock = $("seek").value / 1000 * Number($("duration").value);
+  $("playBtn").textContent = "Play";
+});
+$("replayBtn").addEventListener("click", restart);
+$("recBtn").addEventListener("click", record);
+
+load(SAMPLE, "Sample data");
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

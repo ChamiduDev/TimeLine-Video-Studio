@@ -2,7 +2,7 @@ import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import type { AudioState, CameraStep, MapStyle, Scene } from '../types/video';
 import { sharedAudioEngine } from './audioEngine';
 import { is3DEarthStyle, sharedEarth3D } from './earthRenderer';
-import { ensureVisibleTilesLoaded, prefetchTilesForCamera } from './mapTiles';
+import { areVisibleTilesCached, ensureVisibleTilesLoaded, prefetchTilesForCamera } from './mapTiles';
 import { computeSceneTimings, renderCompositionFrame, type RenderRuntime } from './sceneRenderer';
 import { cameraAt } from './timelineParser';
 
@@ -27,20 +27,28 @@ export interface ActiveExportHandle {
 const FPS = 30;
 const H264_CODECS = ['avc1.42002a', 'avc1.4d002a', 'avc1.64002a', 'avc1.42E01E'];
 
-async function findSupportedH264Codec(width: number, height: number): Promise<string | null> {
+interface H264Selection {
+  codec: string;
+  hardwareAcceleration: HardwareAcceleration;
+}
+
+async function findSupportedH264Codec(width: number, height: number): Promise<H264Selection | null> {
   if (typeof VideoEncoder === 'undefined') return null;
-  for (const codec of H264_CODECS) {
-    try {
-      const support = await VideoEncoder.isConfigSupported({
-        codec,
-        width,
-        height,
-        bitrate: 8_000_000,
-        framerate: FPS,
-      });
-      if (support.supported) return codec;
-    } catch {
-      // try next
+  for (const hw of ['prefer-hardware', 'no-preference'] as const) {
+    for (const codec of H264_CODECS) {
+      try {
+        const support = await VideoEncoder.isConfigSupported({
+          codec,
+          width,
+          height,
+          bitrate: 8_000_000,
+          framerate: FPS,
+          hardwareAcceleration: hw,
+        });
+        if (support.supported) return { codec, hardwareAcceleration: hw };
+      } catch {
+        // try next
+      }
     }
   }
   return null;
@@ -70,7 +78,7 @@ function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-function exportWithWebCodecs(opts: ExportOptions, h264Codec: string): ActiveExportHandle {
+function exportWithWebCodecs(opts: ExportOptions, h264: H264Selection): ActiveExportHandle {
   const { canvas, scenes, totalDuration, audio, renderRuntime, onStatus, onFinish } = opts;
   const width = canvas.width;
   const height = canvas.height;
@@ -115,11 +123,12 @@ function exportWithWebCodecs(opts: ExportOptions, h264Codec: string): ActiveExpo
     });
 
     videoEncoder.configure({
-      codec: h264Codec,
+      codec: h264.codec,
       width,
       height,
       bitrate: 8_000_000,
       framerate: FPS,
+      hardwareAcceleration: h264.hardwareAcceleration,
     });
 
     let audioEncoder: AudioEncoder | null = null;
@@ -198,7 +207,9 @@ function exportWithWebCodecs(opts: ExportOptions, h264Codec: string): ActiveExpo
         const style2D = opts.mapStyle === 'space-zoom' ? 'satellite' : opts.mapStyle;
         if (!is3DEarthStyle(opts.mapStyle) || localP >= 0.16) {
           const cam = cameraAt(opts.cameraPath, localP);
-          await ensureVisibleTilesLoaded(cam, style2D, canvas.width, canvas.height);
+          if (!areVisibleTilesCached(cam, style2D, canvas.width, canvas.height)) {
+            await ensureVisibleTilesLoaded(cam, style2D, canvas.width, canvas.height);
+          }
         }
       }
 
@@ -211,10 +222,10 @@ function exportWithWebCodecs(opts: ExportOptions, h264Codec: string): ActiveExpo
       videoEncoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 });
       frame.close();
 
-      while (videoEncoder.encodeQueueSize > 8 && !cancelled && !encodeError) {
-        await new Promise((r) => setTimeout(r, 8));
+      while (videoEncoder.encodeQueueSize > 16 && !cancelled && !encodeError) {
+        await new Promise((r) => setTimeout(r, 4));
       }
-      if (i % 6 === 0) {
+      if (i % 24 === 0) {
         const pct = Math.round(((i + 1) / totalFrames) * 100);
         onStatus(`Exporting MP4: ${pct}%`);
         await new Promise((r) => setTimeout(r, 0));
@@ -278,10 +289,10 @@ export async function startVideoExport(opts: ExportOptions): Promise<ActiveExpor
     await prefetchTilesForCamera(cameraPath, mapStyle, canvas.width, canvas.height);
   }
 
-  // Prefer deterministic WebCodecs H.264 + AAC fast-start MP4 for full WhatsApp/mobile compatibility
-  const h264Codec = await findSupportedH264Codec(canvas.width, canvas.height);
-  if (h264Codec) {
-    return exportWithWebCodecs(opts, h264Codec);
+  // Prefer deterministic WebCodecs H.264 + AAC fast-start MP4
+  const h264 = await findSupportedH264Codec(canvas.width, canvas.height);
+  if (h264) {
+    return exportWithWebCodecs(opts, h264);
   }
 
   // Fallback to MediaRecorder for browsers without WebCodecs H.264

@@ -329,7 +329,8 @@ export function App() {
 
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
-      if (ctx) {
+      // During deterministic WebCodecs export, exporter.ts drives canvas rendering directly
+      if (ctx && !st.isRecording) {
         renderCompositionFrame(ctx, st.scenes, nextClock, {
           trips: st.trips,
           cameraPath: st.cameraPath,

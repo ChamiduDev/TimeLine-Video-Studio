@@ -196,6 +196,18 @@ export function drawMap(
   }
 }
 
+export function areVisibleTilesCached(
+  c: CameraStep,
+  style: MapStyle,
+  width = CANVAS_W,
+  height = CANVAS_H
+): boolean {
+  for (const t of visibleTiles(c, width, height)) {
+    if (!getTile(t.z, t.x, t.y, style).ok) return false;
+  }
+  return true;
+}
+
 export async function ensureVisibleTilesLoaded(
   c: CameraStep,
   style: MapStyle,
@@ -220,7 +232,7 @@ export async function prefetchTilesForCamera(
   onProgress?: (pct: number) => void
 ): Promise<void> {
   const needed = new Map<string, VisibleTile>();
-  for (let i = 0; i < cameraPath.length; i += 4) {
+  for (let i = 0; i < cameraPath.length; i += 2) {
     for (const t of visibleTiles(cameraPath[i], width, height)) {
       needed.set(`${t.z}/${t.x}/${t.y}`, t);
     }

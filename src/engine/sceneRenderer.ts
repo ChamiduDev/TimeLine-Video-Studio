@@ -131,12 +131,12 @@ function drawRoutes(
     ctx.setLineDash(isFlight ? [20, 14] : []);
 
     if (isGoogleUi) {
-      // Google Maps style cobalt blue route with darker blue casing
-      stroke(ctx, pts, '#1967D2', isFlight ? 10 : 14, 0.95);
-      stroke(ctx, pts, isFlight ? '#0f9d58' : '#4285F4', isFlight ? 6 : 9, 1);
+      // Light UI route with dark casing so selected theme/solid colors remain clearly visible
+      stroke(ctx, pts, 'rgba(15, 23, 42, 0.35)', isFlight ? 10 : 13, 0.9);
+      stroke(ctx, pts, t.color || '#4285F4', isFlight ? 6 : 9, 1);
       ctx.setLineDash([]);
       disc(ctx, screen(t.m[0]), 9, '#ffffff', 1);
-      disc(ctx, screen(t.m[0]), 5, '#1967D2', 1);
+      disc(ctx, screen(t.m[0]), 5, t.color || '#1967D2', 1);
     } else {
       ctx.globalCompositeOperation = 'lighter';
       stroke(ctx, pts, t.color, isFlight ? 18 : 30, live ? 0.14 : 0.06);

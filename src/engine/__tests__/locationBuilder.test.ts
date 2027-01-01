@@ -115,4 +115,19 @@ describe('locationBuilder', () => {
     expect(visible.length).toBe(2);
     expect(visible.map((p) => p.name)).toEqual(['Colombo', 'Kandy']);
   });
+
+  it('assigns distinct rainbow colors per segment even when all stops share the same date', () => {
+    const sameDay: TravelLocation[] = [
+      { id: '1', name: 'Colombo', lat: 6.9271, lng: 79.8612, date: '2026-10-01', order: 0, country: 'LK' },
+      { id: '2', name: 'Kandy', lat: 7.2906, lng: 80.6337, date: '2026-10-01', order: 1, country: 'LK' },
+      { id: '3', name: 'Ella', lat: 6.8667, lng: 81.0466, date: '2026-10-01', order: 2, country: 'LK' },
+    ];
+    const { trips: rainbowTrips } = buildRouteFromLocations(sameDay, 'rainbow', '#39ff14');
+    expect(rainbowTrips.length).toBe(2);
+    expect(rainbowTrips[0].color).not.toBe(rainbowTrips[1].color);
+
+    const { trips: solidTrips } = buildRouteFromLocations(sameDay, 'solid', '#39ff14');
+    expect(solidTrips[0].color).toBe('#39ff14');
+    expect(solidTrips[1].color).toBe('#39ff14');
+  });
 });

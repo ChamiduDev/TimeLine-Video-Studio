@@ -314,12 +314,23 @@ const MODELS: Record<Exclude<VehicleType, 'auto' | 'none'> | 'walk' | 'plane', (
 const AUTO: Record<string, keyof typeof MODELS> = {
   MOTORCYCLING: 'bike',
   CYCLING: 'bike',
+  ON_BICYCLE: 'bike',
   WALKING: 'walk',
   RUNNING: 'walk',
+  ON_FOOT: 'walk',
   IN_BUS: 'bus',
   IN_TRAIN: 'bus',
+  IN_SUBWAY: 'bus',
+  IN_TRAM: 'bus',
   IN_PASSENGER_VEHICLE: 'car',
+  IN_VEHICLE: 'car',
+  DRIVING: 'car',
+  CAR: 'car',
   IN_FLIGHT: 'plane',
+  FLYING: 'plane',
+  IN_AIRPLANE: 'plane',
+  TUK_TUK: 'tuk',
+  AUTO_RICKSHAW: 'tuk',
 };
 
 const shade = (hex: string, k: number) => {

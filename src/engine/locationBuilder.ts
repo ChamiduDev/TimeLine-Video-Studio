@@ -282,13 +282,14 @@ export function buildRouteFromLocations(
     for (let k = 1; k < m.length; k++) {
       cum.push(cum[k - 1] + Math.hypot(m[k].x - m[k - 1].x, m[k].y - m[k - 1].y));
     }
+    const segColor = theme === 'solid' ? solidColor : palette[(i - 1) % palette.length];
     rawSegments.push({
       id: i,
       date: curr.date,
       points,
       km: Math.max(0.1, dist),
       type: isFlight ? 'IN_FLIGHT' : 'IN_PASSENGER_VEHICLE',
-      color: dayColors[curr.date],
+      color: segColor,
       m,
       cum,
       from: 0,
@@ -311,7 +312,7 @@ export function buildRouteFromLocations(
     at: idx === 0 ? INTRO : rawSegments[idx - 1].to,
     visits: 1,
     date: loc.date,
-    color: dayColors[loc.date],
+    color: theme === 'solid' ? solidColor : idx === 0 ? palette[0] : rawSegments[idx - 1].color,
     description: loc.description,
     media: loc.media,
   }));

@@ -233,7 +233,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [timelineSettings.mapStyle, trips, cameraPath, resolution.width, resolution.height]);
+  }, [timelineSettings.mapStyle, cameraPath, resolution.width, resolution.height]);
 
   const { totalDuration } = useMemo(() => computeSceneTimings(scenes), [scenes]);
 

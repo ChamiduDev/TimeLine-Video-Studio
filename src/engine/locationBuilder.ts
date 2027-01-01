@@ -1,22 +1,128 @@
 import type {
+  LatLng,
   PlaceSpot,
   PreparedTrip,
   ThemeName,
   TravelLocation,
 } from '../types/video';
-import { INTRO, km, merc, OUTRO, THEMES } from './timelineParser';
+import { INTRO, km, merc, OUTRO, pathLengthKm, THEMES } from './timelineParser';
+
+const roadCache = new Map<string, LatLng[]>();
+
+export function segmentRouteKey(from: LatLng, to: LatLng): string {
+  return `${from.lat.toFixed(5)},${from.lng.toFixed(5)}->${to.lat.toFixed(5)},${to.lng.toFixed(5)}`;
+}
+
+export async function fetchRoadPath(from: LatLng, to: LatLng): Promise<{ points: LatLng[]; snapped: boolean }> {
+  const key = segmentRouteKey(from, to);
+  const cached = roadCache.get(key);
+  if (cached) return { points: cached, snapped: cached.length > 2 };
+
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`OSRM ${res.status}`);
+    const data = (await res.json()) as {
+      code?: string;
+      routes?: Array<{ geometry?: { coordinates?: Array<[number, number]> } }>;
+    };
+    const coords = data.routes?.[0]?.geometry?.coordinates;
+    if (!coords || coords.length < 2) {
+      return { points: [from, to], snapped: false };
+    }
+    const pts: LatLng[] = [
+      from,
+      ...coords.map(([lng, lat]) => ({ lat, lng })),
+      to,
+    ];
+    roadCache.set(key, pts);
+    return { points: pts, snapped: true };
+  } catch {
+    return { points: [from, to], snapped: false };
+  }
+}
+
+export async function fetchRoadPathsForLocations(
+  locations: TravelLocation[]
+): Promise<{ paths: Map<string, RoadSegmentResult>; allSnapped: boolean }> {
+  const sorted = sortLocations(locations);
+  const paths = new Map<string, RoadSegmentResult>();
+  if (sorted.length < 2) return { paths, allSnapped: true };
+
+  let allSnapped = true;
+  const pairs: Array<[TravelLocation, TravelLocation]> = [];
+  for (let i = 1; i < sorted.length; i++) {
+    pairs.push([sorted[i - 1], sorted[i]]);
+  }
+
+  // Fetch in small batches to be polite to the public OSRM server
+  for (let i = 0; i < pairs.length; i += 4) {
+    const batch = pairs.slice(i, i + 4);
+    const results = await Promise.all(
+      batch.map(async ([a, b]) => {
+        const key = segmentRouteKey(a, b);
+        if (isDifferentCountry(a, b)) {
+          return { key, points: buildFlightArc(a, b), snapped: true, isFlight: true };
+        }
+        const res = await fetchRoadPath(a, b);
+        if (!res.snapped && km(a, b) > 400) {
+          return { key, points: buildFlightArc(a, b), snapped: true, isFlight: true };
+        }
+        return { key, ...res, isFlight: false };
+      })
+    );
+    for (const r of results) {
+      paths.set(r.key, { points: r.points, snapped: r.snapped, isFlight: r.isFlight });
+      if (!r.snapped) allSnapped = false;
+    }
+  }
+
+  return { paths, allSnapped };
+}
 
 export interface SearchPlaceResult {
   name: string;
   displayName: string;
   lat: number;
   lng: number;
+  country?: string;
+}
+
+export interface RoadSegmentResult {
+  points: LatLng[];
+  snapped: boolean;
+  isFlight: boolean;
+}
+
+export function buildFlightArc(from: LatLng, to: LatLng, steps = 40): LatLng[] {
+  const pts: LatLng[] = [];
+  const dLat = to.lat - from.lat;
+  const dLng = to.lng - from.lng;
+  const dist = Math.hypot(dLat, dLng);
+  // Subtle perpendicular arc bow for airline route aesthetics
+  const bow = Math.min(12, dist * 0.16);
+  const nx = dist > 0 ? -dLat / dist : 0;
+  const ny = dist > 0 ? dLng / dist : 0;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const lift = Math.sin(t * Math.PI) * bow;
+    pts.push({
+      lat: from.lat + dLat * t + ny * lift * 0.5,
+      lng: from.lng + dLng * t + nx * lift * 0.5,
+    });
+  }
+  return pts;
+}
+
+export function isDifferentCountry(a: TravelLocation, b: TravelLocation): boolean {
+  if (!a.country || !b.country) return false;
+  return a.country.trim().toLowerCase() !== b.country.trim().toLowerCase();
 }
 
 export async function searchLocations(query: string): Promise<SearchPlaceResult[]> {
   const q = query.trim();
   if (!q) return [];
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&limit=6`;
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&q=${encodeURIComponent(q)}&limit=6`;
   const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`Search failed (${res.status})`);
   const data = (await res.json()) as Array<{
@@ -24,6 +130,7 @@ export async function searchLocations(query: string): Promise<SearchPlaceResult[
     display_name: string;
     lat: string;
     lon: string;
+    address?: { country_code?: string; country?: string };
   }>;
   return data
     .map((item) => ({
@@ -31,6 +138,7 @@ export async function searchLocations(query: string): Promise<SearchPlaceResult[
       displayName: item.display_name,
       lat: parseFloat(item.lat),
       lng: parseFloat(item.lon),
+      country: item.address?.country_code?.toUpperCase() || item.address?.country,
     }))
     .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng));
 }
@@ -59,7 +167,8 @@ export function groupLocationsByDate(
 export function buildRouteFromLocations(
   locations: TravelLocation[],
   theme: ThemeName,
-  solidColor: string
+  solidColor: string,
+  roadPaths?: Map<string, RoadSegmentResult>
 ): {
   trips: PreparedTrip[];
   places: PlaceSpot[];
@@ -117,22 +226,37 @@ export function buildRouteFromLocations(
   for (let i = 1; i < sorted.length; i++) {
     const prev = sorted[i - 1];
     const curr = sorted[i];
-    const dist = km({ lat: prev.lat, lng: prev.lng }, { lat: curr.lat, lng: curr.lng });
-    const mPrev = merc(prev);
-    const mCurr = merc(curr);
-    const segLen = Math.hypot(mCurr.x - mPrev.x, mCurr.y - mPrev.y);
+    const key = segmentRouteKey(prev, curr);
+    const seg = roadPaths?.get(key);
+    const crossCountry = isDifferentCountry(prev, curr);
+    const isFlight = seg ? seg.isFlight : crossCountry;
+    const points: LatLng[] =
+      seg && seg.points.length >= 2
+        ? seg.points
+        : crossCountry
+          ? buildFlightArc(prev, curr)
+          : [
+              { lat: prev.lat, lng: prev.lng },
+              { lat: curr.lat, lng: curr.lng },
+            ];
+    const dist =
+      points.length > 2
+        ? pathLengthKm(points)
+        : km({ lat: prev.lat, lng: prev.lng }, { lat: curr.lat, lng: curr.lng });
+    const m = points.map(merc);
+    const cum = [0];
+    for (let k = 1; k < m.length; k++) {
+      cum.push(cum[k - 1] + Math.hypot(m[k].x - m[k - 1].x, m[k].y - m[k - 1].y));
+    }
     rawSegments.push({
       id: i,
       date: curr.date,
-      points: [
-        { lat: prev.lat, lng: prev.lng },
-        { lat: curr.lat, lng: curr.lng },
-      ],
+      points,
       km: Math.max(0.1, dist),
-      type: 'IN_PASSENGER_VEHICLE',
+      type: isFlight ? 'IN_FLIGHT' : 'IN_PASSENGER_VEHICLE',
       color: dayColors[curr.date],
-      m: [mPrev, mCurr],
-      cum: [0, segLen],
+      m,
+      cum,
       from: 0,
       to: 1,
     });
@@ -194,6 +318,7 @@ export function parseLocationsJson(json: unknown): TravelLocation[] | null {
       lng,
       date: typeof r.date === 'string' ? r.date : new Date().toISOString().slice(0, 10),
       order: typeof r.order === 'number' ? r.order : idx,
+      country: typeof r.country === 'string' ? r.country : undefined,
       description: typeof r.description === 'string' ? r.description : undefined,
       media:
         r.media && typeof r.media === 'object'

@@ -200,7 +200,12 @@ export function prepareTrips(
   return filtered;
 }
 
-export function framePoints(points: MercPoint[], maxZoom: number): CameraStep {
+export function framePoints(
+  points: MercPoint[],
+  maxZoom: number,
+  width = CANVAS_W,
+  height = CANVAS_H
+): CameraStep {
   let x0 = 1;
   let x1 = 0;
   let y0 = 1;
@@ -211,18 +216,25 @@ export function framePoints(points: MercPoint[], maxZoom: number): CameraStep {
     y0 = Math.min(y0, p.y);
     y1 = Math.max(y1, p.y);
   }
+  const padX = Math.min(200, width * 0.18);
+  const padY = Math.min(800, height * 0.42);
   const zoom = Math.log2(
     Math.min(
-      (CANVAS_W - 200) / Math.max(x1 - x0, 1e-9),
-      (CANVAS_H - 800) / Math.max(y1 - y0, 1e-9)
+      (width - padX) / Math.max(x1 - x0, 1e-9),
+      (height - padY) / Math.max(y1 - y0, 1e-9)
     ) / 256
   );
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Math.min(zoom, maxZoom) };
 }
 
-export function buildCameraPath(trips: PreparedTrip[], mode: CameraMode): CameraStep[] {
-  const island = framePoints(ISLAND.map(merc), 12);
-  const fit = trips.length ? framePoints(trips.flatMap((t) => t.m), 14) : island;
+export function buildCameraPath(
+  trips: PreparedTrip[],
+  mode: CameraMode,
+  width = CANVAS_W,
+  height = CANVAS_H
+): CameraStep[] {
+  const island = framePoints(ISLAND.map(merc), 12, width, height);
+  const fit = trips.length ? framePoints(trips.flatMap((t) => t.m), 14, width, height) : island;
   const targets: CameraStep[] = [];
 
   for (let i = 0; i <= CAMERA_STEPS; i++) {
@@ -236,15 +248,18 @@ export function buildCameraPath(trips: PreparedTrip[], mode: CameraMode): Camera
         const f = Math.max(0, Math.min(1, (p - t.from) / Math.max(1e-6, t.to - t.from)));
         const pts = partial(t, ease(f));
         const at = pts[pts.length - 1];
-        c = { x: at.x, y: at.y, z: Math.max(9, Math.min(13.5, framePoints(t.m, 14).z + 0.6)) };
+        const targetZoom = t.type === 'IN_FLIGHT'
+          ? Math.max(3, Math.min(9, framePoints(t.m, 10, width, height).z))
+          : Math.max(9, Math.min(13.5, framePoints(t.m, 14, width, height).z + 0.6));
+        c = { x: at.x, y: at.y, z: targetZoom };
       }
     } else if (mode === 'follow') {
       if (p < INTRO * 0.4) c = island;
       else if (p > 1 - OUTRO * 0.8) c = fit;
       else {
         const near = trips.filter((t) => t.to >= p - 0.025 && t.from <= p + 0.06);
-        if (near.length) c = framePoints(near.flatMap((t) => t.m), 14);
-        else if (trips.length) c = framePoints(trips[p < 0.5 ? 0 : trips.length - 1].m, 14);
+        if (near.length) c = framePoints(near.flatMap((t) => t.m), 14, width, height);
+        else if (trips.length) c = framePoints(trips[p < 0.5 ? 0 : trips.length - 1].m, 14, width, height);
       }
     }
     targets.push(c);

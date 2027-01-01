@@ -6,6 +6,7 @@ import {
   GripVertical,
   Image as ImageIcon,
   MapPin,
+  Plane,
   Plus,
   Search,
   Trash2,
@@ -15,8 +16,10 @@ import {
 import {
   exportLocationsToJson,
   groupLocationsByDate,
+  isDifferentCountry,
   parseLocationsJson,
   searchLocations,
+  sortLocations,
   type SearchPlaceResult,
 } from '../engine/locationBuilder';
 import type { LocationMedia, TravelLocation } from '../types/video';
@@ -52,11 +55,20 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
   const [name, setName] = useState('');
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
+  const [country, setCountry] = useState('');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState('');
   const [media, setMedia] = useState<LocationMedia | undefined>(undefined);
 
   const [draggedId, setDraggedId] = useState<string | null>(null);
+
+  const sortedAll = sortLocations(locations);
+  const flightIds = new Set<string>();
+  for (let i = 1; i < sortedAll.length; i++) {
+    if (isDifferentCountry(sortedAll[i - 1], sortedAll[i])) {
+      flightIds.add(sortedAll[i].id);
+    }
+  }
 
   const grouped = groupLocationsByDate(locations);
 
@@ -80,6 +92,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
     setName('');
     setLat('');
     setLng('');
+    setCountry('');
     setDescription('');
     setMedia(undefined);
     setResults([]);
@@ -102,6 +115,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
               name: name.trim(),
               lat: parsedLat,
               lng: parsedLng,
+              country: country.trim() || undefined,
               date: date || new Date().toISOString().slice(0, 10),
               description: description.trim() || undefined,
               media,
@@ -120,6 +134,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
       name: name.trim(),
       lat: parsedLat,
       lng: parsedLng,
+      country: country.trim() || undefined,
       date: date || new Date().toISOString().slice(0, 10),
       order: locations.length,
       description: description.trim() || undefined,
@@ -136,6 +151,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
     setName(loc.name);
     setLat(String(loc.lat));
     setLng(String(loc.lng));
+    setCountry(loc.country || '');
     setDate(loc.date);
     setDescription(loc.description || '');
     setMedia(loc.media);
@@ -308,6 +324,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
                   setName(r.name);
                   setLat(r.lat.toFixed(5));
                   setLng(r.lng.toFixed(5));
+                  setCountry(r.country || '');
                   setResults([]);
                 }}
                 className="text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs text-slate-200 truncate cursor-pointer"
@@ -367,14 +384,24 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
           </label>
         </div>
 
-        <input
-          type="text"
-          value={description}
-          disabled={disabled}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Optional note (e.g. Sunrise hike)"
-          className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-        />
+        <div className="grid grid-cols-2 gap-2.5">
+          <input
+            type="text"
+            value={country}
+            disabled={disabled}
+            onChange={(e) => setCountry(e.target.value)}
+            placeholder="Country (auto or e.g. LK, JP)"
+            className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+          />
+          <input
+            type="text"
+            value={description}
+            disabled={disabled}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Optional note (e.g. Sunrise hike)"
+            className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+          />
+        </div>
 
         <div className="flex items-center justify-between gap-2">
           <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 hover:border-cyan-400 text-xs text-slate-300 cursor-pointer">
@@ -471,6 +498,16 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
                         <div className="min-w-0">
                           <div className="text-xs font-semibold text-slate-100 truncate flex items-center gap-1.5">
                             {loc.name}
+                            {loc.country && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
+                                {loc.country}
+                              </span>
+                            )}
+                            {flightIds.has(loc.id) && (
+                              <span title="Cross-country flight">
+                                <Plane className="w-3 h-3 text-sky-400 shrink-0" />
+                              </span>
+                            )}
                             {loc.media && (
                               loc.media.type === 'video' ? (
                                 <Video className="w-3 h-3 text-fuchsia-400 shrink-0" />

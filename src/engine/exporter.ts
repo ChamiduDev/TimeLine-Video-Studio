@@ -1,6 +1,8 @@
+import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import type { AudioState, CameraStep, MapStyle, Scene } from '../types/video';
 import { sharedAudioEngine } from './audioEngine';
 import { prefetchTilesForCamera } from './mapTiles';
+import { renderCompositionFrame, type RenderRuntime } from './sceneRenderer';
 
 export interface ExportOptions {
   canvas: HTMLCanvasElement;
@@ -9,6 +11,7 @@ export interface ExportOptions {
   cameraPath: CameraStep[];
   mapStyle: MapStyle;
   audio: AudioState;
+  renderRuntime: RenderRuntime;
   onStatus: (msg: string) => void;
   onStartPlayback: () => void;
   onFinish: () => void;
@@ -19,22 +22,237 @@ export interface ActiveExportHandle {
   cancel: () => void;
 }
 
+const FPS = 30;
+const H264_CODECS = ['avc1.42002a', 'avc1.4d002a', 'avc1.64002a', 'avc1.42E01E'];
+
+async function findSupportedH264Codec(width: number, height: number): Promise<string | null> {
+  if (typeof VideoEncoder === 'undefined') return null;
+  for (const codec of H264_CODECS) {
+    try {
+      const support = await VideoEncoder.isConfigSupported({
+        codec,
+        width,
+        height,
+        bitrate: 8_000_000,
+        framerate: FPS,
+      });
+      if (support.supported) return codec;
+    } catch {
+      // try next
+    }
+  }
+  return null;
+}
+
+async function isAacSupported(): Promise<boolean> {
+  if (typeof AudioEncoder === 'undefined') return false;
+  try {
+    const support = await AudioEncoder.isConfigSupported({
+      codec: 'mp4a.40.2',
+      sampleRate: 48000,
+      numberOfChannels: 2,
+      bitrate: 128_000,
+    });
+    return Boolean(support.supported);
+  } catch {
+    return false;
+  }
+}
+
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function exportWithWebCodecs(opts: ExportOptions, h264Codec: string): ActiveExportHandle {
+  const { canvas, scenes, totalDuration, audio, renderRuntime, onStatus, onFinish } = opts;
+  const width = canvas.width;
+  const height = canvas.height;
+  const ctx = canvas.getContext('2d')!;
+
+  let cancelled = false;
+  const handle: ActiveExportHandle = {
+    stopIfReady: () => {},
+    cancel: () => {
+      cancelled = true;
+    },
+  };
+
+  void (async () => {
+    const hasAudio = sharedAudioEngine.hasBuffer() && (await isAacSupported());
+    const muxer = new Muxer({
+      target: new ArrayBufferTarget(),
+      video: {
+        codec: 'avc',
+        width,
+        height,
+      },
+      ...(hasAudio
+        ? {
+            audio: {
+              codec: 'aac',
+              numberOfChannels: 2,
+              sampleRate: 48000,
+            },
+          }
+        : {}),
+      fastStart: 'in-memory',
+    });
+
+    let encodeError: Error | null = null;
+
+    const videoEncoder = new VideoEncoder({
+      output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+      error: (err) => {
+        encodeError = err instanceof Error ? err : new Error(String(err));
+      },
+    });
+
+    videoEncoder.configure({
+      codec: h264Codec,
+      width,
+      height,
+      bitrate: 8_000_000,
+      framerate: FPS,
+    });
+
+    let audioEncoder: AudioEncoder | null = null;
+    if (hasAudio) {
+      onStatus('Preparing audio track...');
+      const renderedAudio = await sharedAudioEngine.renderTrimmedAudioBuffer(
+        totalDuration,
+        audio.startTime,
+        audio.endTime,
+        audio.volume,
+        audio.loop
+      );
+
+      if (renderedAudio && !cancelled) {
+        audioEncoder = new AudioEncoder({
+          output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+          error: (err) => {
+            encodeError = err instanceof Error ? err : new Error(String(err));
+          },
+        });
+        audioEncoder.configure({
+          codec: 'mp4a.40.2',
+          sampleRate: 48000,
+          numberOfChannels: 2,
+          bitrate: 128_000,
+        });
+
+        const left = renderedAudio.getChannelData(0);
+        const right = renderedAudio.numberOfChannels > 1 ? renderedAudio.getChannelData(1) : left;
+        const chunkFrames = 1024;
+        for (let offset = 0; offset < renderedAudio.length; offset += chunkFrames) {
+          if (cancelled || encodeError) break;
+          const frameCount = Math.min(chunkFrames, renderedAudio.length - offset);
+          const planar = new Float32Array(frameCount * 2);
+          planar.set(left.subarray(offset, offset + frameCount), 0);
+          planar.set(right.subarray(offset, offset + frameCount), frameCount);
+
+          const audioData = new AudioData({
+            format: 'f32-planar',
+            sampleRate: 48000,
+            numberOfFrames: frameCount,
+            numberOfChannels: 2,
+            timestamp: Math.round((offset / 48000) * 1_000_000),
+            data: planar,
+          });
+          audioEncoder.encode(audioData);
+          audioData.close();
+        }
+      }
+    }
+
+    const totalFrames = Math.max(1, Math.ceil(totalDuration * FPS));
+    const frameDurationUs = Math.round(1_000_000 / FPS);
+
+    for (let i = 0; i < totalFrames; i++) {
+      if (cancelled || encodeError) break;
+      const t = Math.min(totalDuration, i / FPS);
+      renderCompositionFrame(ctx, scenes, t, renderRuntime);
+
+      const frame = new VideoFrame(canvas, {
+        timestamp: Math.round((i * 1_000_000) / FPS),
+        duration: frameDurationUs,
+      });
+      videoEncoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 });
+      frame.close();
+
+      while (videoEncoder.encodeQueueSize > 8 && !cancelled && !encodeError) {
+        await new Promise((r) => setTimeout(r, 8));
+      }
+      if (i % 6 === 0) {
+        const pct = Math.round(((i + 1) / totalFrames) * 100);
+        onStatus(`Exporting MP4: ${pct}%`);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+
+    if (cancelled) {
+      try {
+        videoEncoder.close();
+        audioEncoder?.close();
+      } catch {
+        // ignore
+      }
+      onStatus('Export cancelled.');
+      onFinish();
+      return;
+    }
+
+    if (encodeError) {
+      onStatus(`Export error: ${(encodeError as Error).message}`);
+      onFinish();
+      return;
+    }
+
+    onStatus('Finalizing MP4...');
+    await videoEncoder.flush();
+    if (audioEncoder) {
+      await audioEncoder.flush();
+      audioEncoder.close();
+    }
+    videoEncoder.close();
+
+    muxer.finalize();
+    const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    downloadBlob(blob, 'neon-timeline-whatsapp.mp4');
+    onStatus(`MP4 saved (${(blob.size / (1024 * 1024)).toFixed(1)} MB) — WhatsApp ready!`);
+    onFinish();
+  })();
+
+  return handle;
+}
+
 export async function startVideoExport(opts: ExportOptions): Promise<ActiveExportHandle | null> {
   const { canvas, scenes, totalDuration, cameraPath, mapStyle, audio, onStatus, onStartPlayback, onFinish } = opts;
-
-  if (!window.MediaRecorder || !canvas.captureStream) {
-    onStatus('This browser cannot record video. Please use Chrome or Edge.');
-    onFinish();
-    return null;
-  }
 
   const hasTimelineScene = scenes.some((s) => s.type === 'timeline');
   if (hasTimelineScene && cameraPath.length) {
     onStatus('Loading map tiles...');
-    await prefetchTilesForCamera(cameraPath, mapStyle);
+    await prefetchTilesForCamera(cameraPath, mapStyle, canvas.width, canvas.height);
   }
 
-  const videoStream = canvas.captureStream(30);
+  // Prefer deterministic WebCodecs H.264 + AAC fast-start MP4 for full WhatsApp/mobile compatibility
+  const h264Codec = await findSupportedH264Codec(canvas.width, canvas.height);
+  if (h264Codec) {
+    return exportWithWebCodecs(opts, h264Codec);
+  }
+
+  // Fallback to MediaRecorder for browsers without WebCodecs H.264
+  if (!window.MediaRecorder || !canvas.captureStream) {
+    onStatus('This browser cannot export video. Please use Chrome or Edge.');
+    onFinish();
+    return null;
+  }
+
+  const videoStream = canvas.captureStream(FPS);
   const audioStream = sharedAudioEngine.hasBuffer() ? sharedAudioEngine.prepareExportStream() : null;
 
   const tracks: MediaStreamTrack[] = [...videoStream.getVideoTracks()];
@@ -46,7 +264,6 @@ export async function startVideoExport(opts: ExportOptions): Promise<ActiveExpor
   const mimeCandidates = audioStream
     ? [
         'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-        'video/mp4',
         'video/webm;codecs=vp9,opus',
         'video/webm;codecs=vp8,opus',
         'video/webm',
@@ -56,8 +273,8 @@ export async function startVideoExport(opts: ExportOptions): Promise<ActiveExpor
   const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m));
   const recorder = new MediaRecorder(combinedStream, {
     ...(mimeType ? { mimeType } : {}),
-    videoBitsPerSecond: 12_000_000,
-    audioBitsPerSecond: 192_000,
+    videoBitsPerSecond: 10_000_000,
+    audioBitsPerSecond: 128_000,
   });
 
   const chunks: Blob[] = [];
@@ -76,12 +293,7 @@ export async function startVideoExport(opts: ExportOptions): Promise<ActiveExpor
       const usedType = mimeType || recorder.mimeType || 'video/webm';
       const ext = usedType.startsWith('video/mp4') ? 'mp4' : 'webm';
       const blob = new Blob(chunks, { type: usedType.split(';')[0] });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `neon-timeline-9x16.${ext}`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      downloadBlob(blob, `neon-timeline.${ext}`);
       onStatus(`${ext.toUpperCase()} video${audioStream ? ' + audio' : ''} saved!`);
     }
     onFinish();
@@ -91,7 +303,7 @@ export async function startVideoExport(opts: ExportOptions): Promise<ActiveExpor
   if (sharedAudioEngine.hasBuffer()) {
     sharedAudioEngine.startPlayback(0, audio.startTime, audio.endTime, audio.volume, audio.loop);
   }
-  recorder.start(250);
+  recorder.start();
   onStatus('Recording... keep this tab active until finished.');
 
   return {
@@ -100,7 +312,7 @@ export async function startVideoExport(opts: ExportOptions): Promise<ActiveExpor
         stopping = true;
         setTimeout(() => {
           if (recorder.state === 'recording') recorder.stop();
-        }, 600);
+        }, 500);
       }
     },
     cancel: () => {

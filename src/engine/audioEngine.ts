@@ -143,6 +143,44 @@ export class AudioEngine {
     }
   }
 
+  public async renderTrimmedAudioBuffer(
+    totalDuration: number,
+    startTime: number,
+    endTime: number,
+    volume: number,
+    loop: boolean
+  ): Promise<AudioBuffer | null> {
+    if (!this.buffer || totalDuration <= 0) return null;
+    const sampleRate = 48000;
+    const totalSamples = Math.ceil(totalDuration * sampleRate);
+    const offline = new OfflineAudioContext(2, totalSamples, sampleRate);
+
+    const safeStart = Math.max(0, Math.min(startTime, this.buffer.duration - 0.1));
+    const safeEnd = Math.max(safeStart + 0.1, Math.min(endTime, this.buffer.duration));
+    const segLen = safeEnd - safeStart;
+
+    const source = offline.createBufferSource();
+    source.buffer = this.buffer;
+    source.loop = loop;
+    if (loop) {
+      source.loopStart = safeStart;
+      source.loopEnd = safeEnd;
+    }
+
+    const gain = offline.createGain();
+    gain.gain.value = Math.max(0, Math.min(1.5, volume));
+    source.connect(gain);
+    gain.connect(offline.destination);
+
+    if (loop) {
+      source.start(0, safeStart, totalDuration);
+    } else {
+      source.start(0, safeStart, Math.min(segLen, totalDuration));
+    }
+
+    return offline.startRendering();
+  }
+
   public clear(): void {
     this.stop();
     this.buffer = null;

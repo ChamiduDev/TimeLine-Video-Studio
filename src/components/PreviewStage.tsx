@@ -1,14 +1,16 @@
 import React from 'react';
-import { Pause, Play, RotateCcw, Video, Square } from 'lucide-react';
-import { CANVAS_H, CANVAS_W } from '../engine/timelineParser';
+import { Maximize2, Pause, Play, RotateCcw, Video, Square } from 'lucide-react';
+import { RESOLUTION_PRESETS, type ResolutionId, type VideoResolution } from '../types/video';
 
 interface PreviewStageProps {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  resolution: VideoResolution;
   clock: number;
   totalDuration: number;
   paused: boolean;
   isRecording: boolean;
   status: string;
+  onChangeResolution: (id: ResolutionId) => void;
   onTogglePlay: () => void;
   onReplay: () => void;
   onSeek: (newClock: number) => void;
@@ -25,11 +27,13 @@ function formatTime(sec: number): string {
 
 export const PreviewStage: React.FC<PreviewStageProps> = ({
   canvasRef,
+  resolution,
   clock,
   totalDuration,
   paused,
   isRecording,
   status,
+  onChangeResolution,
   onTogglePlay,
   onReplay,
   onSeek,
@@ -37,11 +41,48 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({
   onCancelRecord,
 }) => {
   const progress = totalDuration > 0 ? Math.min(1000, Math.round((clock / totalDuration) * 1000)) : 0;
+  const isLandscape = resolution.width > resolution.height;
 
   return (
     <section className="flex flex-col items-center gap-3 lg:sticky lg:top-4">
-      <div className="w-full max-w-[420px] lg:max-w-[440px] aspect-[9/16] max-h-[68vh] lg:max-h-[calc(100vh-220px)] rounded-2xl overflow-hidden border border-slate-700/70 shadow-[0_0_50px_rgba(0,180,255,0.2)] bg-[#05070f]">
-        <canvas ref={canvasRef} width={CANVAS_W} height={CANVAS_H} className="w-full h-full block" />
+      {/* Resolution / Aspect Ratio Bar */}
+      <div className="flex items-center gap-1.5 bg-slate-900/90 border border-slate-800 rounded-xl p-1">
+        <Maximize2 className="w-3.5 h-3.5 text-cyan-400 ml-2 mr-1" />
+        {(Object.keys(RESOLUTION_PRESETS) as ResolutionId[]).map((id) => {
+          const preset = RESOLUTION_PRESETS[id];
+          const active = resolution.id === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              disabled={isRecording}
+              onClick={() => onChangeResolution(id)}
+              title={preset.label}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
+                active ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {id}
+            </button>
+          );
+        })}
+        <span className="text-[11px] font-mono text-slate-500 px-2 hidden sm:inline">
+          {resolution.width}×{resolution.height}
+        </span>
+      </div>
+
+      <div
+        className={`w-full ${
+          isLandscape ? 'max-w-[600px]' : 'max-w-[420px] lg:max-w-[440px] max-h-[68vh] lg:max-h-[calc(100vh-250px)]'
+        } rounded-2xl overflow-hidden border border-slate-700/70 shadow-[0_0_50px_rgba(0,180,255,0.2)] bg-[#05070f]`}
+        style={{ aspectRatio: `${resolution.width} / ${resolution.height}` }}
+      >
+        <canvas
+          ref={canvasRef}
+          width={resolution.width}
+          height={resolution.height}
+          className="w-full h-full block"
+        />
       </div>
 
       <div className="w-full max-w-[440px] flex flex-col gap-2">

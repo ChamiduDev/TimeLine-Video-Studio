@@ -9,7 +9,7 @@ import { SceneList } from './components/SceneList';
 import { TimelineSettingsPanel } from './components/TimelineSettingsPanel';
 import { sharedAudioEngine } from './engine/audioEngine';
 import { startVideoExport, type ActiveExportHandle } from './engine/exporter';
-import { buildRouteFromLocations } from './engine/locationBuilder';
+import { buildRouteFromLocations, fetchRoadPathsForLocations, type RoadSegmentResult } from './engine/locationBuilder';
 import { clearTileCache } from './engine/mapTiles';
 import { findPlacesForTrips } from './engine/placeNames';
 import { computeSceneTimings, renderCompositionFrame } from './engine/sceneRenderer';
@@ -21,15 +21,18 @@ import {
   prepareTrips,
   SAMPLE_TIMELINE_JSON,
 } from './engine/timelineParser';
-import type {
-  AudioState,
-  PlaceSpot,
-  RawTimelineTrip,
-  Scene,
-  SceneType,
-  TimelineSettings,
-  TravelLocation,
-  VideoProjectJson,
+import {
+  RESOLUTION_PRESETS,
+  type AudioState,
+  type PlaceSpot,
+  type RawTimelineTrip,
+  type ResolutionId,
+  type Scene,
+  type SceneType,
+  type TimelineSettings,
+  type TravelLocation,
+  type VideoProjectJson,
+  type VideoResolution,
 } from './types/video';
 
 type TabKey = 'timeline' | 'route' | 'scenes' | 'audio';
@@ -80,7 +83,9 @@ export function App() {
     extractTimelineTrips(SAMPLE_TIMELINE_JSON)
   );
   const [manualLocations, setManualLocations] = useState<TravelLocation[]>([]);
+  const [roadPaths, setRoadPaths] = useState<Map<string, RoadSegmentResult>>(() => new Map());
   const [routeMode, setRouteMode] = useState<'timeline' | 'manual'>('timeline');
+  const [resolution, setResolution] = useState<VideoResolution>(RESOLUTION_PRESETS['9:16']);
   const [timelineSettings, setTimelineSettings] = useState<TimelineSettings>(DEFAULT_TIMELINE_SETTINGS);
   const [scenes, setScenes] = useState<Scene[]>(INITIAL_SCENES);
   const [selectedSceneId, setSelectedSceneId] = useState<string>(INITIAL_SCENES[0].id);
@@ -100,14 +105,33 @@ export function App() {
     [allTrips]
   );
 
+  useEffect(() => {
+    if (routeMode !== 'manual' || manualLocations.length < 2) return;
+    let cancelled = false;
+    setStatus('Snapping route to roads...');
+    void fetchRoadPathsForLocations(manualLocations).then(({ paths, allSnapped }) => {
+      if (cancelled) return;
+      setRoadPaths(paths);
+      setStatus(
+        allSnapped
+          ? 'Route snapped to roads'
+          : 'Route updated (some segments use direct lines)'
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [routeMode, manualLocations]);
+
   const manualRoute = useMemo(
     () =>
       buildRouteFromLocations(
         manualLocations,
         timelineSettings.theme,
-        timelineSettings.solidColor
+        timelineSettings.solidColor,
+        roadPaths
       ),
-    [manualLocations, timelineSettings.theme, timelineSettings.solidColor]
+    [manualLocations, timelineSettings.theme, timelineSettings.solidColor, roadPaths]
   );
 
   const timelineTrips = useMemo(
@@ -125,8 +149,8 @@ export function App() {
   const trips = routeMode === 'manual' ? manualRoute.trips : timelineTrips;
 
   const cameraPath = useMemo(
-    () => buildCameraPath(trips, timelineSettings.camera),
-    [trips, timelineSettings.camera]
+    () => buildCameraPath(trips, timelineSettings.camera, resolution.width, resolution.height),
+    [trips, timelineSettings.camera, resolution.width, resolution.height]
   );
 
   const { totalDuration } = useMemo(() => computeSceneTimings(scenes), [scenes]);
@@ -168,6 +192,7 @@ export function App() {
     places,
     hiddenPlaces,
     timelineSettings,
+    resolution,
     paused,
     isRecording,
     clock,
@@ -181,6 +206,7 @@ export function App() {
     places,
     hiddenPlaces,
     timelineSettings,
+    resolution,
     paused,
     isRecording,
     clock,
@@ -189,10 +215,11 @@ export function App() {
   const clockRef = useRef(0);
   clockRef.current = clock;
 
-  // Main render loop
+  // Main render loop (60fps canvas, throttled React clock sync at ~12fps to avoid UI lag)
   useEffect(() => {
     let rafId = 0;
     let last = performance.now();
+    let lastUiSync = last;
 
     const tick = (now: number) => {
       const dt = Math.max(0, (now - last) / 1000);
@@ -204,7 +231,10 @@ export function App() {
         nextClock = Math.min(st.totalDuration, nextClock + dt);
         if (nextClock !== clockRef.current) {
           clockRef.current = nextClock;
-          setClock(nextClock);
+          if (now - lastUiSync >= 80 || nextClock >= st.totalDuration) {
+            lastUiSync = now;
+            setClock(nextClock);
+          }
         }
         if (nextClock >= st.totalDuration && !st.isRecording) {
           sharedAudioEngine.stop();
@@ -220,6 +250,8 @@ export function App() {
           places: st.places,
           hiddenPlaces: st.hiddenPlaces,
           timelineSettings: st.timelineSettings,
+          width: st.resolution.width,
+          height: st.resolution.height,
           onMapError: () => {
             if (!st.isRecording) {
               setStatus('Map is not loading. Check your internet or change map style.');
@@ -527,6 +559,15 @@ export function App() {
       cameraPath,
       mapStyle: timelineSettings.mapStyle,
       audio,
+      renderRuntime: {
+        trips,
+        cameraPath,
+        places,
+        hiddenPlaces,
+        timelineSettings,
+        width: resolution.width,
+        height: resolution.height,
+      },
       onStatus: setStatus,
       onStartPlayback: () => {
         clockRef.current = 0;
@@ -699,11 +740,13 @@ export function App() {
         <div className="order-1 lg:order-2">
           <PreviewStage
             canvasRef={canvasRef}
+            resolution={resolution}
             clock={clock}
             totalDuration={totalDuration}
             paused={paused}
             isRecording={isRecording}
             status={status}
+            onChangeResolution={(id: ResolutionId) => setResolution(RESOLUTION_PRESETS[id])}
             onTogglePlay={handleTogglePlay}
             onReplay={handleReplay}
             onSeek={handleSeek}

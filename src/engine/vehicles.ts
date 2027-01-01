@@ -1,5 +1,5 @@
 import type { CameraStep, PreparedTrip, VehicleType } from '../types/video';
-import { CANVAS_W, ease, FOCUS_Y, partial } from './timelineParser';
+import { CANVAS_H, CANVAS_W, ease, partial } from './timelineParser';
 
 interface PartDef {
   side: Array<[number, number]>;
@@ -73,7 +73,7 @@ const lights = (front: number, back: number, w: number, z: number): PartDef[] =>
     box(back - 3, back, k * w - 6, k * w + 6, z, z + 7, TAIL),
   ]);
 
-const MODELS: Record<Exclude<VehicleType, 'auto' | 'none'> | 'walk', (c: string) => PartDef[]> = {
+const MODELS: Record<Exclude<VehicleType, 'auto' | 'none'> | 'walk' | 'plane', (c: string) => PartDef[]> = {
   car: (c) => [
     ...wheels([-34, 35], 27, 14),
     deco(
@@ -269,6 +269,53 @@ const MODELS: Record<Exclude<VehicleType, 'auto' | 'none'> | 'walk', (c: string)
     box(-18, -9, -11, 11, 34, 54, WHITE),
     shape(round(0, 70, 11), -10, 10, SKIN),
   ],
+  plane: (c) => [
+    // Fuselage
+    deco(
+      shape(
+        [
+          [-64, 24],
+          [52, 22],
+          [72, 28],
+          [58, 38],
+          [-56, 38],
+        ],
+        -12,
+        12,
+        WHITE
+      ),
+      ...sides(12, (a, b) => box(-46, 48, a, b, 30, 34, c))
+    ),
+    // Cockpit glass
+    shape(
+      [
+        [44, 34],
+        [66, 30],
+        [54, 41],
+        [40, 41],
+      ],
+      -9,
+      9,
+      GLASS
+    ),
+    // Main swept wings
+    box(-14, 18, -76, 76, 26, 30, c),
+    box(-18, -6, -72, -52, 24, 29, DARK),
+    box(-18, -6, 52, 72, 24, 29, DARK),
+    // Tail stabilizer & vertical fin
+    box(-62, -44, -30, 30, 32, 35, c),
+    shape(
+      [
+        [-64, 36],
+        [-42, 36],
+        [-54, 66],
+        [-68, 66],
+      ],
+      -3,
+      3,
+      c
+    ),
+  ],
 };
 
 const AUTO: Record<string, keyof typeof MODELS> = {
@@ -279,6 +326,7 @@ const AUTO: Record<string, keyof typeof MODELS> = {
   IN_BUS: 'bus',
   IN_TRAIN: 'bus',
   IN_PASSENGER_VEHICLE: 'car',
+  IN_FLIGHT: 'plane',
 };
 
 const shade = (hex: string, k: number) => {
@@ -372,37 +420,54 @@ export function drawVehicle(
   seconds: number,
   trips: PreparedTrip[],
   choice: VehicleType,
-  scale: number
+  scale: number,
+  width = CANVAS_W,
+  height = CANVAS_H
 ): void {
   if (choice === 'none' || !trips.length) return;
   const t = trips.find((q) => p <= q.to) || trips[trips.length - 1];
   const f = ease(Math.max(0, Math.min(1, (p - t.from) / Math.max(1e-6, t.to - t.from))));
   const s = 256 * 2 ** c.z;
+  const focusY = height * 0.48;
   const at = (g: number) => {
     const pts = partial(t, g);
     const m = pts[pts.length - 1];
-    return { x: (m.x - c.x) * s + CANVAS_W / 2, y: (m.y - c.y) * s + FOCUS_Y };
+    return { x: (m.x - c.x) * s + width / 2, y: (m.y - c.y) * s + focusY };
   };
   const here = at(f);
   const a = at(Math.max(0, f - 0.03));
   const b = at(Math.min(1, f + 0.03));
   const angle = Math.atan2(b.y - a.y, b.x - a.x);
-  const modelKey = choice === 'auto' ? AUTO[t.type || ''] || 'car' : choice;
+  const isFlight = t.type === 'IN_FLIGHT';
+  // Automatically use plane for cross-country flight segments even if a ground vehicle is selected
+  const modelKey = isFlight ? 'plane' : choice === 'auto' ? AUTO[t.type || ''] || 'car' : choice;
+  const altitude = isFlight ? Math.sin(f * Math.PI) * 75 * scale : 0;
+
+  if (isFlight && altitude > 2) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(here.x, here.y + 12, 34 * scale, 14 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   ctx.save();
-  ctx.translate(here.x, here.y);
+  ctx.translate(here.x, here.y - altitude);
   ctx.scale(1, 0.6);
   ctx.rotate(angle);
   ctx.globalCompositeOperation = 'lighter';
-  const beam = ctx.createLinearGradient(40 * scale, 0, 230 * scale, 0);
-  beam.addColorStop(0, 'rgba(255,246,168,.45)');
-  beam.addColorStop(1, 'rgba(255,246,168,0)');
-  ctx.fillStyle = beam;
-  ctx.beginPath();
-  ctx.moveTo(40 * scale, 0);
-  ctx.lineTo(230 * scale, -60 * scale);
-  ctx.lineTo(230 * scale, 60 * scale);
-  ctx.fill();
+  if (!isFlight) {
+    const beam = ctx.createLinearGradient(40 * scale, 0, 230 * scale, 0);
+    beam.addColorStop(0, 'rgba(255,246,168,.45)');
+    beam.addColorStop(1, 'rgba(255,246,168,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(40 * scale, 0);
+    ctx.lineTo(230 * scale, -60 * scale);
+    ctx.lineTo(230 * scale, 60 * scale);
+    ctx.fill();
+  }
   const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 95 * scale);
   glow.addColorStop(0, t.color + 'cc');
   glow.addColorStop(1, t.color + '00');
@@ -412,9 +477,9 @@ export function drawVehicle(
   ctx.fill();
   ctx.restore();
 
-  const bounce = f > 0 && f < 1 ? Math.abs(Math.sin(seconds * 14)) * 2.5 : 0;
+  const bounce = !isFlight && f > 0 && f < 1 ? Math.abs(Math.sin(seconds * 14)) * 2.5 : 0;
   ctx.save();
   ctx.lineJoin = 'round';
-  drawModel(ctx, MODELS[modelKey](t.color), here.x, here.y - bounce, angle, scale);
+  drawModel(ctx, MODELS[modelKey](t.color), here.x, here.y - altitude - bounce, angle, scale);
   ctx.restore();
 }

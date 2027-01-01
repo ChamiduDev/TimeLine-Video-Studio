@@ -33,7 +33,7 @@ export interface CameraStep {
 export type VehicleType = 'auto' | 'car' | 'bike' | 'tuk' | 'van' | 'bus' | 'none';
 export type CameraMode = 'chase' | 'follow' | 'fit' | 'island';
 export type ThemeName = 'rainbow' | 'cyber' | 'sunset' | 'solid';
-export type MapStyle = 'esri' | 'labels' | 'green' | 'natural';
+export type MapStyle = 'esri' | 'labels' | 'green' | 'natural' | 'google' | 'satellite' | 'terrain' | 'midnight';
 export type PlaceNameLang = 'en' | 'si' | 'off';
 
 export interface PlaceSpot {
@@ -53,6 +53,22 @@ export interface LocationMedia {
   fileName?: string;
 }
 
+export type ResolutionId = '9:16' | '16:9' | '1:1' | '4:5';
+
+export interface VideoResolution {
+  id: ResolutionId;
+  label: string;
+  width: number;
+  height: number;
+}
+
+export const RESOLUTION_PRESETS: Record<ResolutionId, VideoResolution> = {
+  '9:16': { id: '9:16', label: '9:16 Reel (1080×1920)', width: 1080, height: 1920 },
+  '16:9': { id: '16:9', label: '16:9 Landscape (1920×1080)', width: 1920, height: 1080 },
+  '1:1': { id: '1:1', label: '1:1 Square (1080×1080)', width: 1080, height: 1080 },
+  '4:5': { id: '4:5', label: '4:5 Portrait (1080×1350)', width: 1080, height: 1350 },
+};
+
 export interface TravelLocation {
   id: string;
   name: string;
@@ -60,6 +76,7 @@ export interface TravelLocation {
   lng: number;
   date: string;
   order: number;
+  country?: string;
   description?: string;
   media?: LocationMedia;
 }

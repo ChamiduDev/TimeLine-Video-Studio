@@ -180,10 +180,14 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
                 onChange={(e) => onChangeSettings({ mapStyle: e.target.value as MapStyle })}
                 className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
               >
-                <option value="esri">Dark gray</option>
+                <option value="esri">Dark gray (Neon)</option>
                 <option value="labels">Dark with labels</option>
+                <option value="midnight">Midnight blue</option>
                 <option value="green">Green (dark neon)</option>
-                <option value="natural">Green (natural, light)</option>
+                <option value="google">Google Maps (Light UI)</option>
+                <option value="natural">Street map (Light)</option>
+                <option value="terrain">Terrain / Topo</option>
+                <option value="satellite">Satellite hybrid</option>
               </select>
             </label>
           </div>

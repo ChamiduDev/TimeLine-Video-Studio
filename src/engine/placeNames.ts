@@ -1,5 +1,5 @@
 import type { CameraStep, LatLng, PlaceNameLang, PlaceSpot, PreparedTrip } from '../types/video';
-import { CANVAS_H, CANVAS_W, FOCUS_Y, km } from './timelineParser';
+import { CANVAS_H, CANVAS_W, km } from './timelineParser';
 
 const TOWNS: Array<[string, number, number]> = [
   ['Colombo', 6.934, 79.85],
@@ -147,21 +147,25 @@ export function drawPlaces(
   c: CameraStep,
   p: number,
   places: PlaceSpot[],
-  hidden: Set<string>
+  hidden: Set<string>,
+  width = CANVAS_W,
+  height = CANVAS_H,
+  isGoogleUi = false
 ): void {
   const s = 256 * 2 ** c.z;
+  const focusY = height * 0.48;
   const used: Array<{ x: number; y: number; w: number }> = [];
   ctx.save();
-  ctx.font = '800 34px system-ui, sans-serif';
+  ctx.font = isGoogleUi ? '700 30px system-ui, sans-serif' : '800 34px system-ui, sans-serif';
   ctx.textAlign = 'left';
 
   for (const q of places) {
     if (hidden.has(q.name) || p < q.at) continue;
-    const x = (q.m.x - c.x) * s + CANVAS_W / 2;
-    const y = (q.m.y - c.y) * s + FOCUS_Y;
-    if (x < 0 || x > CANVAS_W || y < 260 || y > CANVAS_H - 440) continue;
+    const x = (q.m.x - c.x) * s + width / 2;
+    const y = (q.m.y - c.y) * s + focusY;
+    if (x < 0 || x > width || y < height * 0.14 || y > height - height * 0.22) continue;
     const w = ctx.measureText(q.name).width + 36;
-    const left = x + 22 + w > CANVAS_W - 20 ? x - 22 - w : x + 22;
+    const left = x + 22 + w > width - 20 ? x - 22 - w : x + 22;
     const top = [-28, -92, 36]
       .map((o) => y + o)
       .find((t) => !used.some((r) => left < r.x + r.w && left + w > r.x && t < r.y + 56 && t + 56 > r.y));
@@ -169,26 +173,56 @@ export function drawPlaces(
     used.push({ x: left, y: top, w });
 
     const alpha = Math.min(1, (p - q.at) / 0.02 + 0.2);
-    const accent = q.color || '#00e5ff';
+    const accent = isGoogleUi ? '#ea4335' : q.color || '#00e5ff';
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = accent;
-    ctx.shadowColor = accent;
-    ctx.shadowBlur = 20;
-    ctx.beginPath();
-    ctx.arc(x, y, 10, 0, Math.PI * 2);
-    ctx.fill();
 
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(5,9,22,.88)';
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.rect(left, top, w, 56);
-    ctx.fill();
-    ctx.stroke();
+    if (isGoogleUi) {
+      // Classic Google Maps red pin dot with white ring
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(0,0,0,0.35)';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(x, y, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(q.name, left + 18, top + 40);
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(0,0,0,0.22)';
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.roundRect(left, top, w, 52, 26);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillText(q.name, left + 18, top + 36);
+    } else {
+      ctx.fillStyle = accent;
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 20;
+      ctx.beginPath();
+      ctx.arc(x, y, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(5,9,22,.88)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.rect(left, top, w, 56);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(q.name, left + 18, top + 40);
+    }
   }
   ctx.restore();
 }

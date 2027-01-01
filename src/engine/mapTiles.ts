@@ -1,5 +1,5 @@
 import type { CameraStep, MapStyle } from '../types/video';
-import { CANVAS_H, CANVAS_W, FOCUS_Y } from './timelineParser';
+import { CANVAS_H, CANVAS_W } from './timelineParser';
 
 interface TileEntry {
   img: HTMLCanvasElement | null;
@@ -17,6 +17,7 @@ export const MAP_CREDIT = 'Tiles © Esri and its data providers';
 interface MapSource {
   layers: Array<(z: number, x: number, y: number) => string>;
   credit: string;
+  isLight?: boolean;
   paint?: (l: number) => [number, number, number];
 }
 
@@ -31,10 +32,25 @@ export const MAP_SOURCES: Record<MapStyle, MapSource> = {
       return [4 + v * 0.2, 28 + v * 1.4, 18 + v * 0.6];
     },
   },
-  natural: { layers: [esri('World_Street_Map')], credit: MAP_CREDIT },
+  midnight: {
+    layers: [DARK_BASE, DARK_NAMES],
+    credit: MAP_CREDIT,
+    paint: (l) => {
+      const v = Math.max(0, l - 15);
+      return [8 + v * 0.35, 16 + v * 0.65, 42 + v * 1.45];
+    },
+  },
+  natural: { layers: [esri('World_Street_Map')], credit: MAP_CREDIT, isLight: true },
+  google: { layers: [esri('World_Street_Map')], credit: MAP_CREDIT, isLight: true },
+  satellite: {
+    layers: [esri('World_Imagery'), esri('Reference/World_Boundaries_and_Places')],
+    credit: MAP_CREDIT,
+  },
+  terrain: { layers: [esri('World_Topo_Map')], credit: MAP_CREDIT, isLight: true },
 };
 
 const tiles = new Map<string, TileEntry>();
+const MAX_CACHED_TILES = 450;
 
 export function clearTileCache(): void {
   tiles.clear();
@@ -92,6 +108,10 @@ export function getTile(
         onError?.();
         setTimeout(() => tiles.delete(key), 5000);
       });
+    if (tiles.size >= MAX_CACHED_TILES) {
+      const oldestKey = tiles.keys().next().value;
+      if (oldestKey) tiles.delete(oldestKey);
+    }
     tiles.set(key, e);
   }
   return e;
@@ -106,15 +126,20 @@ export interface VisibleTile {
   size: number;
 }
 
-export function visibleTiles(c: CameraStep): VisibleTile[] {
+export function visibleTiles(
+  c: CameraStep,
+  width = CANVAS_W,
+  height = CANVAS_H
+): VisibleTile[] {
   const z = Math.max(3, Math.min(16, Math.floor(c.z)));
   const n = 2 ** z;
   const size = 256 * 2 ** (c.z - z);
-  const left = c.x * n - CANVAS_W / 2 / size;
-  const top = c.y * n - FOCUS_Y / size;
+  const focusY = height * 0.48;
+  const left = c.x * n - width / 2 / size;
+  const top = c.y * n - focusY / size;
   const list: VisibleTile[] = [];
-  for (let x = Math.floor(left); x < left + CANVAS_W / size; x++) {
-    for (let y = Math.floor(top); y < top + CANVAS_H / size; y++) {
+  for (let x = Math.floor(left); x < left + width / size; x++) {
+    for (let y = Math.floor(top); y < top + height / size; y++) {
       if (x >= 0 && y >= 0 && x < n && y < n) {
         list.push({ z, x, y, sx: (x - left) * size, sy: (y - top) * size, size });
       }
@@ -127,11 +152,13 @@ export function drawMap(
   ctx: CanvasRenderingContext2D,
   c: CameraStep,
   style: MapStyle,
-  onError?: () => void
+  onError?: () => void,
+  width = CANVAS_W,
+  height = CANVAS_H
 ): void {
   ctx.fillStyle = '#05070f';
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  for (const t of visibleTiles(c)) {
+  ctx.fillRect(0, 0, width, height);
+  for (const t of visibleTiles(c, width, height)) {
     const e = getTile(t.z, t.x, t.y, style, onError);
     if (e.ok && e.img) {
       ctx.drawImage(e.img, t.sx, t.sy, t.size + 1, t.size + 1);
@@ -147,17 +174,21 @@ export function drawMap(
       }
     }
   }
-  ctx.fillStyle = 'rgba(4, 8, 24, .25)';
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  if (!MAP_SOURCES[style].isLight) {
+    ctx.fillStyle = 'rgba(4, 8, 24, .25)';
+    ctx.fillRect(0, 0, width, height);
+  }
 }
 
 export async function prefetchTilesForCamera(
   cameraPath: CameraStep[],
-  style: MapStyle
+  style: MapStyle,
+  width = CANVAS_W,
+  height = CANVAS_H
 ): Promise<void> {
   const needed = new Map<string, VisibleTile>();
   for (let i = 0; i < cameraPath.length; i += 2) {
-    for (const t of visibleTiles(cameraPath[i])) {
+    for (const t of visibleTiles(cameraPath[i], width, height)) {
       needed.set(`${t.z}/${t.x}/${t.y}`, t);
     }
   }

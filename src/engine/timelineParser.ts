@@ -174,11 +174,22 @@ export function prepareTrips(
   year: string,
   minKm: number,
   theme: ThemeName,
-  solidColor: string
+  solidColor: string,
+  dateRangeStart?: string,
+  dateRangeEnd?: string
 ): PreparedTrip[] {
   const colors = theme === 'solid' ? [solidColor] : THEMES[theme];
   const filtered = allTrips
-    .filter((t) => (year === 'all' || t.date.startsWith(year)) && t.km >= minKm)
+    .filter((t) => {
+      if (t.km < minKm) return false;
+      if (year === 'all') return true;
+      if (year === 'custom') {
+        if (dateRangeStart && t.date < dateRangeStart) return false;
+        if (dateRangeEnd && t.date > dateRangeEnd) return false;
+        return true;
+      }
+      return t.date.startsWith(year);
+    })
     .map((t, i) => {
       const m = t.points.map(merc);
       const cum = [0];
@@ -235,15 +246,31 @@ export function buildCameraPath(
 ): CameraStep[] {
   const island = framePoints(ISLAND.map(merc), 12, width, height);
   const fit = trips.length ? framePoints(trips.flatMap((t) => t.m), 14, width, height) : island;
+  const overview: CameraStep = trips.length
+    ? { x: fit.x, y: fit.y, z: Math.max(2, fit.z - 0.7) }
+    : island;
   const targets: CameraStep[] = [];
 
   for (let i = 0; i <= CAMERA_STEPS; i++) {
     const p = i / CAMERA_STEPS;
     let c = mode === 'island' ? island : fit;
     if (mode === 'chase' && trips.length) {
-      if (p < INTRO * 0.4) c = island;
-      else if (p > 1 - OUTRO * 0.8) c = fit;
-      else {
+      if (p < INTRO) {
+        const first = trips[0];
+        const startPt = first.m[0];
+        const startZoom =
+          first.type === 'IN_FLIGHT'
+            ? Math.max(3, Math.min(9, framePoints(first.m, 10, width, height).z))
+            : Math.max(9, Math.min(13.5, framePoints(first.m, 14, width, height).z + 0.6));
+        const t = ease(p / INTRO);
+        c = {
+          x: overview.x + (startPt.x - overview.x) * t,
+          y: overview.y + (startPt.y - overview.y) * t,
+          z: overview.z + (startZoom - overview.z) * t,
+        };
+      } else if (p > 1 - OUTRO * 0.8) {
+        c = fit;
+      } else {
         const t = trips.find((q) => p <= q.to) || trips[trips.length - 1];
         const f = Math.max(0, Math.min(1, (p - t.from) / Math.max(1e-6, t.to - t.from)));
         const pts = partial(t, ease(f));
@@ -254,9 +281,17 @@ export function buildCameraPath(
         c = { x: at.x, y: at.y, z: targetZoom };
       }
     } else if (mode === 'follow') {
-      if (p < INTRO * 0.4) c = island;
-      else if (p > 1 - OUTRO * 0.8) c = fit;
-      else {
+      if (p < INTRO && trips.length) {
+        const startFrame = framePoints(trips[0].m, 14, width, height);
+        const t = ease(p / INTRO);
+        c = {
+          x: overview.x + (startFrame.x - overview.x) * t,
+          y: overview.y + (startFrame.y - overview.y) * t,
+          z: overview.z + (startFrame.z - overview.z) * t,
+        };
+      } else if (p > 1 - OUTRO * 0.8) {
+        c = fit;
+      } else {
         const near = trips.filter((t) => t.to >= p - 0.025 && t.from <= p + 0.06);
         if (near.length) c = framePoints(near.flatMap((t) => t.m), 14, width, height);
         else if (trips.length) c = framePoints(trips[p < 0.5 ? 0 : trips.length - 1].m, 14, width, height);

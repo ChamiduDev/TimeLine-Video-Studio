@@ -1,8 +1,10 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import type { AudioState, CameraStep, MapStyle, Scene } from '../types/video';
 import { sharedAudioEngine } from './audioEngine';
-import { prefetchTilesForCamera } from './mapTiles';
-import { renderCompositionFrame, type RenderRuntime } from './sceneRenderer';
+import { is3DEarthStyle, sharedEarth3D } from './earthRenderer';
+import { ensureVisibleTilesLoaded, prefetchTilesForCamera } from './mapTiles';
+import { computeSceneTimings, renderCompositionFrame, type RenderRuntime } from './sceneRenderer';
+import { cameraAt } from './timelineParser';
 
 export interface ExportOptions {
   canvas: HTMLCanvasElement;
@@ -171,10 +173,35 @@ function exportWithWebCodecs(opts: ExportOptions, h264Codec: string): ActiveExpo
 
     const totalFrames = Math.max(1, Math.ceil(totalDuration * FPS));
     const frameDurationUs = Math.round(1_000_000 / FPS);
+    const { timings } = computeSceneTimings(scenes);
+    const targetCam = cameraAt(opts.cameraPath, 0.22);
 
     for (let i = 0; i < totalFrames; i++) {
       if (cancelled || encodeError) break;
       const t = Math.min(totalDuration, i / FPS);
+
+      const activeTiming = timings.find((st) => t < st.end) || timings[timings.length - 1];
+      if (activeTiming && activeTiming.scene.type === 'timeline') {
+        const localP = Math.max(
+          0,
+          Math.min(1, (t - activeTiming.start) / Math.max(0.01, activeTiming.scene.duration))
+        );
+        if (is3DEarthStyle(opts.mapStyle) && localP < 0.22) {
+          await sharedEarth3D.prepareExportFrame(
+            localP / 0.22,
+            targetCam,
+            renderRuntime.trips,
+            canvas.width,
+            canvas.height
+          );
+        }
+        const style2D = opts.mapStyle === 'space-zoom' ? 'satellite' : opts.mapStyle;
+        if (!is3DEarthStyle(opts.mapStyle) || localP >= 0.16) {
+          const cam = cameraAt(opts.cameraPath, localP);
+          await ensureVisibleTilesLoaded(cam, style2D, canvas.width, canvas.height);
+        }
+      }
+
       renderCompositionFrame(ctx, scenes, t, renderRuntime);
 
       const frame = new VideoFrame(canvas, {
@@ -222,8 +249,8 @@ function exportWithWebCodecs(opts: ExportOptions, h264Codec: string): ActiveExpo
 
     muxer.finalize();
     const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
-    downloadBlob(blob, 'neon-timeline-whatsapp.mp4');
-    onStatus(`MP4 saved (${(blob.size / (1024 * 1024)).toFixed(1)} MB) — WhatsApp ready!`);
+    downloadBlob(blob, 'timeline-video-studio.mp4');
+    onStatus(`MP4 saved (${(blob.size / (1024 * 1024)).toFixed(1)} MB)`);
     onFinish();
   })();
 
@@ -234,7 +261,19 @@ export async function startVideoExport(opts: ExportOptions): Promise<ActiveExpor
   const { canvas, scenes, totalDuration, cameraPath, mapStyle, audio, onStatus, onStartPlayback, onFinish } = opts;
 
   const hasTimelineScene = scenes.some((s) => s.type === 'timeline');
-  if (hasTimelineScene && cameraPath.length) {
+  if (hasTimelineScene && is3DEarthStyle(mapStyle)) {
+    const targetCam = cameraAt(cameraPath, 0.22);
+    await sharedEarth3D.preloadGlobeIntro(
+      opts.renderRuntime.trips,
+      targetCam,
+      canvas.width,
+      canvas.height,
+      (_pct, msg) => onStatus(msg)
+    );
+    await prefetchTilesForCamera(cameraPath, 'satellite', canvas.width, canvas.height, (pct) =>
+      onStatus(`Loading Satellite Hybrid... ${pct}%`)
+    );
+  } else if (hasTimelineScene && cameraPath.length) {
     onStatus('Loading map tiles...');
     await prefetchTilesForCamera(cameraPath, mapStyle, canvas.width, canvas.height);
   }
@@ -293,7 +332,7 @@ export async function startVideoExport(opts: ExportOptions): Promise<ActiveExpor
       const usedType = mimeType || recorder.mimeType || 'video/webm';
       const ext = usedType.startsWith('video/mp4') ? 'mp4' : 'webm';
       const blob = new Blob(chunks, { type: usedType.split(';')[0] });
-      downloadBlob(blob, `neon-timeline.${ext}`);
+      downloadBlob(blob, `timeline-video-studio.${ext}`);
       onStatus(`${ext.toUpperCase()} video${audioStream ? ' + audio' : ''} saved!`);
     }
     onFinish();

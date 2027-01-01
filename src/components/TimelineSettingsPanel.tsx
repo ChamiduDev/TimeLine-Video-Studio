@@ -53,15 +53,17 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
           const f = e.dataTransfer.files[0];
           if (f) onUploadJsonFile(f);
         }}
-        className={`block border-2 border-dashed rounded-2xl p-4 text-center cursor-pointer transition ${
-          dragOver ? 'border-cyan-300 bg-cyan-500/15' : 'border-cyan-600/60 bg-cyan-500/5 hover:border-cyan-400'
+        className={`block border-2 border-dashed rounded-2xl p-4 text-center cursor-pointer transition shadow-xs ${
+          dragOver
+            ? 'border-emerald-500 bg-emerald-50'
+            : 'border-emerald-300 bg-white hover:border-emerald-500 hover:bg-emerald-50/40'
         } ${disabled ? 'opacity-50 pointer-events-none' : ''}`}
       >
-        <div className="flex items-center justify-center gap-2 font-bold text-sm text-cyan-200 mb-1">
+        <div className="flex items-center justify-center gap-2 font-bold text-sm text-emerald-700 mb-1">
           <FolderOpen className="w-4 h-4" />
           <span>Upload Timeline or Project JSON</span>
         </div>
-        <span className="text-xs text-slate-400">Tap to choose a .json file, or drag and drop it here</span>
+        <span className="text-xs text-slate-500">Tap to choose a .json file, or drag and drop it here</span>
         <input
           type="file"
           accept=".json,application/json"
@@ -76,19 +78,19 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
       </label>
 
       {/* Vehicle & Camera */}
-      <details className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4" open>
-        <summary className="cursor-pointer font-bold text-sm text-slate-100 flex items-center gap-2">
-          <Car className="w-4 h-4 text-cyan-400" /> Vehicle &amp; camera
+      <details className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs" open>
+        <summary className="cursor-pointer font-bold text-sm text-slate-800 flex items-center gap-2">
+          <Car className="w-4 h-4 text-emerald-600" /> Vehicle &amp; camera
         </summary>
         <div className="pt-3 flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 text-xs text-slate-400">
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
               3D vehicle
               <select
                 value={settings.vehicle}
                 disabled={disabled}
                 onChange={(e) => onChangeSettings({ vehicle: e.target.value as VehicleType })}
-                className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
               >
                 <option value="auto">Auto (from file)</option>
                 <option value="car">🚗 Car</option>
@@ -99,13 +101,13 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
                 <option value="none">No vehicle</option>
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-xs text-slate-400">
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
               Camera
               <select
                 value={settings.camera}
                 disabled={disabled}
                 onChange={(e) => onChangeSettings({ camera: e.target.value as CameraMode })}
-                className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
               >
                 <option value="chase">Vehicle chase</option>
                 <option value="follow">Cinematic follow</option>
@@ -114,8 +116,10 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
               </select>
             </label>
           </div>
-          <label className="flex flex-col gap-1 text-xs text-slate-400">
-            Vehicle size ({settings.vehicleSize.toFixed(1)}x)
+          <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
+            <span>
+              Vehicle size (<strong className="text-slate-800">{settings.vehicleSize.toFixed(1)}x</strong>)
+            </span>
             <input
               type="range"
               min={0.8}
@@ -124,19 +128,19 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
               value={settings.vehicleSize}
               disabled={disabled}
               onChange={(e) => onChangeSettings({ vehicleSize: Number(e.target.value) })}
-              className="accent-cyan-400"
+              className="accent-emerald-600"
             />
           </label>
         </div>
       </details>
 
       {/* Video Style */}
-      <details className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
-        <summary className="cursor-pointer font-bold text-sm text-slate-100 flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-fuchsia-400" /> Map &amp; neon style
+      <details className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+        <summary className="cursor-pointer font-bold text-sm text-slate-800 flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-emerald-600" /> Map &amp; route style
         </summary>
         <div className="pt-3 flex flex-col gap-3">
-          <label className="flex flex-col gap-1 text-xs text-slate-400">
+          <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
             Video title
             <input
               type="text"
@@ -144,50 +148,51 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
               value={settings.title}
               disabled={disabled}
               onChange={(e) => onChangeSettings({ title: e.target.value })}
-              className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
             />
           </label>
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 text-xs text-slate-400">
-              Neon colors
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
+              Route colors
               <select
                 value={settings.theme}
                 disabled={disabled}
                 onChange={(e) => onChangeSettings({ theme: e.target.value as ThemeName })}
-                className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
               >
                 <option value="rainbow">Rainbow</option>
-                <option value="cyber">Cyber</option>
+                <option value="cyber">Vibrant</option>
                 <option value="sunset">Sunset</option>
                 <option value="solid">Solid color</option>
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-xs text-slate-400">
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
               Solid line color
               <input
                 type="color"
                 value={settings.solidColor}
                 disabled={disabled}
                 onChange={(e) => onChangeSettings({ theme: 'solid', solidColor: e.target.value })}
-                className="w-full h-10 rounded-xl bg-slate-950 border border-slate-700 cursor-pointer p-1"
+                className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer p-1"
               />
             </label>
-            <label className="flex flex-col gap-1 text-xs text-slate-400 col-span-2">
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 col-span-2">
               Map style
               <select
                 value={settings.mapStyle}
                 disabled={disabled}
                 onChange={(e) => onChangeSettings({ mapStyle: e.target.value as MapStyle })}
-                className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
               >
-                <option value="esri">Dark gray (Neon)</option>
+                <option value="esri">Dark gray</option>
                 <option value="labels">Dark with labels</option>
                 <option value="midnight">Midnight blue</option>
-                <option value="green">Green (dark neon)</option>
+                <option value="green">Dark emerald</option>
                 <option value="google">Google Maps (Light UI)</option>
                 <option value="natural">Street map (Light)</option>
                 <option value="terrain">Terrain / Topo</option>
                 <option value="satellite">Satellite hybrid</option>
+                <option value="space-zoom">Zoom-in from Space (3D Globe)</option>
               </select>
             </label>
           </div>
@@ -195,30 +200,60 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
       </details>
 
       {/* Trips */}
-      <details className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
-        <summary className="cursor-pointer font-bold text-sm text-slate-100 flex items-center gap-2">
-          <Calendar className="w-4 h-4 text-emerald-400" /> Trips ({trips.length})
+      <details className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+        <summary className="cursor-pointer font-bold text-sm text-slate-800 flex items-center gap-2">
+          <Calendar className="w-4 h-4 text-emerald-600" /> Trips ({trips.length})
         </summary>
         <div className="pt-3 flex flex-col gap-3">
-          <label className="flex flex-col gap-1 text-xs text-slate-400">
-            Year
+          <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
+            Year / Date filter
             <select
               value={settings.year}
               disabled={disabled}
               onChange={(e) => onChangeSettings({ year: e.target.value })}
-              className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
             >
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
+              {[...new Set([...years, '2027', '2026', '2025', '2024', '2023', '2022', '2021', '2020'])]
+                .sort()
+                .reverse()
+                .map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
               <option value="all">All years</option>
+              <option value="custom">Custom date range</option>
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-xs text-slate-400">
+
+          {settings.year === 'custom' && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
+                Start date
+                <input
+                  type="date"
+                  value={settings.dateRangeStart || ''}
+                  disabled={disabled}
+                  onChange={(e) => onChangeSettings({ dateRangeStart: e.target.value })}
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
+                End date
+                <input
+                  type="date"
+                  value={settings.dateRangeEnd || ''}
+                  disabled={disabled}
+                  onChange={(e) => onChangeSettings({ dateRangeEnd: e.target.value })}
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                />
+              </label>
+            </div>
+          )}
+
+          <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
             <span>
-              Minimum trip distance: <strong className="text-slate-200">{settings.minKm} km</strong>
+              Minimum trip distance: <strong className="text-slate-800">{settings.minKm} km</strong>
             </span>
             <input
               type="range"
@@ -228,20 +263,20 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
               value={settings.minKm}
               disabled={disabled}
               onChange={(e) => onChangeSettings({ minKm: Number(e.target.value) })}
-              className="accent-cyan-400"
+              className="accent-emerald-600"
             />
           </label>
           <div className="max-h-48 overflow-y-auto flex flex-col gap-1.5 pr-1">
             {trips.slice(0, 200).map((t) => (
               <div
                 key={t.id}
-                className="flex justify-between text-xs px-2.5 py-2 rounded-lg bg-slate-950 border-l-4"
-                style={{ borderColor: t.color }}
+                className="flex justify-between text-xs px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-100 border-l-4"
+                style={{ borderLeftColor: t.color }}
               >
-                <span className="text-slate-300">
+                <span className="text-slate-600">
                   #{t.id} • {t.date}
                 </span>
-                <strong className="text-slate-100">{t.km.toFixed(1)} km</strong>
+                <strong className="text-slate-800">{t.km.toFixed(1)} km</strong>
               </div>
             ))}
           </div>
@@ -249,25 +284,25 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
       </details>
 
       {/* Place names */}
-      <details className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
-        <summary className="cursor-pointer font-bold text-sm text-slate-100 flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-sky-400" /> Place names
+      <details className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+        <summary className="cursor-pointer font-bold text-sm text-slate-800 flex items-center gap-2">
+          <MapPin className="w-4 h-4 text-emerald-600" /> Place names
         </summary>
         <div className="pt-3 flex flex-col gap-2.5">
-          <label className="flex flex-col gap-1 text-xs text-slate-400">
+          <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
             Names on map
             <select
               value={settings.namesLang}
               disabled={disabled}
               onChange={(e) => onChangeSettings({ namesLang: e.target.value as PlaceNameLang })}
-              className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
             >
               <option value="en">English</option>
               <option value="si">Sinhala</option>
               <option value="off">Hide names</option>
             </select>
           </label>
-          {placeStatus && <p className="text-xs text-slate-400">{placeStatus}</p>}
+          {placeStatus && <p className="text-xs text-slate-500">{placeStatus}</p>}
           <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
             {places.map((q) => {
               const isOff = hiddenPlaces.has(q.name);
@@ -277,8 +312,10 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
                   type="button"
                   disabled={disabled}
                   onClick={() => onTogglePlace(q.name)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold border border-slate-700 bg-slate-950 cursor-pointer transition ${
-                    isOff ? 'opacity-40 line-through' : 'text-slate-200 hover:border-cyan-400'
+                  className={`px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer transition ${
+                    isOff
+                      ? 'opacity-40 line-through border-slate-200 bg-slate-50 text-slate-500'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-400'
                   }`}
                 >
                   {q.name}
@@ -286,7 +323,7 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
               );
             })}
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-slate-400">
             Trip start and end coordinates are sent to OpenStreetMap to find names.
           </p>
         </div>

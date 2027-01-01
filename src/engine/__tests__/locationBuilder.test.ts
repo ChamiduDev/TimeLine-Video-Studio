@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildRouteFromLocations,
+  cloneSingleLocation,
   exportLocationsToJson,
   groupLocationsByDate,
   parseLocationsJson,
   segmentRouteKey,
 } from '../locationBuilder';
-import { detectJsonType } from '../timelineParser';
+import { buildCameraPath, detectJsonType } from '../timelineParser';
+import { dedupePlacesForDisplay } from '../placeNames';
 import type { TravelLocation } from '../../types/video';
 
 describe('locationBuilder', () => {
@@ -79,5 +81,38 @@ describe('locationBuilder', () => {
     expect(trips[0].type).toBe('IN_FLIGHT');
     expect(trips[0].points.length).toBeGreaterThan(10);
     expect(trips[1].type).toBe('IN_PASSENGER_VEHICLE');
+  });
+
+  it('clones an individual location with a new ID while preserving all details', () => {
+    const cloned = cloneSingleLocation(sampleLocations[0], 5);
+    expect(cloned.name).toBe(sampleLocations[0].name);
+    expect(cloned.lat).toBe(sampleLocations[0].lat);
+    expect(cloned.lng).toBe(sampleLocations[0].lng);
+    expect(cloned.date).toBe(sampleLocations[0].date);
+    expect(cloned.order).toBe(5);
+    expect(cloned.id).not.toBe(sampleLocations[0].id);
+  });
+
+  it('starts chase camera zoomed out on the route overview instead of Sri Lanka center', () => {
+    const japanLocations: TravelLocation[] = [
+      { id: '1', name: 'Tokyo', lat: 35.6762, lng: 139.6503, date: '2026-10-01', order: 0, country: 'JP' },
+      { id: '2', name: 'Kyoto', lat: 35.0116, lng: 135.7681, date: '2026-10-02', order: 1, country: 'JP' },
+    ];
+    const { trips } = buildRouteFromLocations(japanLocations, 'rainbow', '#39ff14');
+    const cam = buildCameraPath(trips, 'chase');
+    // Tokyo/Kyoto Mercator x is ~0.88 (Sri Lanka is ~0.72)
+    expect(cam[0].x).toBeGreaterThan(0.82);
+  });
+
+  it('deduplicates repeated place names so each location label shows only once', () => {
+    const repeated: TravelLocation[] = [
+      { id: '1', name: 'Colombo', lat: 6.9271, lng: 79.8612, date: '2026-10-01', order: 0, country: 'LK' },
+      { id: '2', name: 'Kandy', lat: 7.2906, lng: 80.6337, date: '2026-10-01', order: 1, country: 'LK' },
+      { id: '3', name: 'colombo ', lat: 6.9271, lng: 79.8612, date: '2026-10-02', order: 2, country: 'LK' },
+    ];
+    const { places } = buildRouteFromLocations(repeated, 'rainbow', '#39ff14');
+    const visible = dedupePlacesForDisplay(places, 1, new Set());
+    expect(visible.length).toBe(2);
+    expect(visible.map((p) => p.name)).toEqual(['Colombo', 'Kandy']);
   });
 });

@@ -86,6 +86,10 @@ export interface SearchPlaceResult {
   lat: number;
   lng: number;
   country?: string;
+  city?: string;
+  region?: string;
+  countryName?: string;
+  placeType?: string;
 }
 
 export interface RoadSegmentResult {
@@ -122,7 +126,7 @@ export function isDifferentCountry(a: TravelLocation, b: TravelLocation): boolea
 export async function searchLocations(query: string): Promise<SearchPlaceResult[]> {
   const q = query.trim();
   if (!q) return [];
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&q=${encodeURIComponent(q)}&limit=6`;
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&q=${encodeURIComponent(q)}&limit=8`;
   const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`Search failed (${res.status})`);
   const data = (await res.json()) as Array<{
@@ -130,17 +134,47 @@ export async function searchLocations(query: string): Promise<SearchPlaceResult[
     display_name: string;
     lat: string;
     lon: string;
-    address?: { country_code?: string; country?: string };
+    type?: string;
+    address?: {
+      city?: string;
+      town?: string;
+      village?: string;
+      municipality?: string;
+      state?: string;
+      county?: string;
+      province?: string;
+      country_code?: string;
+      country?: string;
+    };
   }>;
   return data
-    .map((item) => ({
-      name: item.name || item.display_name.split(',')[0].trim(),
-      displayName: item.display_name,
-      lat: parseFloat(item.lat),
-      lng: parseFloat(item.lon),
-      country: item.address?.country_code?.toUpperCase() || item.address?.country,
-    }))
+    .map((item) => {
+      const addr = item.address || {};
+      const city = addr.city || addr.town || addr.village || addr.municipality;
+      const region = addr.state || addr.province || addr.county;
+      const countryName = addr.country;
+      return {
+        name: item.name || item.display_name.split(',')[0].trim(),
+        displayName: item.display_name,
+        lat: parseFloat(item.lat),
+        lng: parseFloat(item.lon),
+        country: addr.country_code?.toUpperCase() || addr.country,
+        city,
+        region,
+        countryName,
+        placeType: item.type?.replace(/_/g, ' '),
+      };
+    })
     .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng));
+}
+
+export function cloneSingleLocation(loc: TravelLocation, order: number): TravelLocation {
+  return {
+    ...loc,
+    id: `loc-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    order,
+    media: loc.media ? { ...loc.media } : undefined,
+  };
 }
 
 export function sortLocations(locations: TravelLocation[]): TravelLocation[] {

@@ -142,6 +142,25 @@ export async function findPlacesForTrips(
   );
 }
 
+export function dedupePlacesForDisplay(
+  places: PlaceSpot[],
+  progress: number,
+  hidden: Set<string>
+): PlaceSpot[] {
+  const seen = new Set<string>();
+  const result: PlaceSpot[] = [];
+  // Sort by earliest appearance so the first visit wins
+  const ordered = [...places].sort((a, b) => a.at - b.at);
+  for (const q of ordered) {
+    if (hidden.has(q.name) || progress < q.at) continue;
+    const key = q.name.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(q);
+  }
+  return result;
+}
+
 export function drawPlaces(
   ctx: CanvasRenderingContext2D,
   c: CameraStep,
@@ -155,12 +174,12 @@ export function drawPlaces(
   const s = 256 * 2 ** c.z;
   const focusY = height * 0.48;
   const used: Array<{ x: number; y: number; w: number }> = [];
+  const visiblePlaces = dedupePlacesForDisplay(places, p, hidden);
   ctx.save();
   ctx.font = isGoogleUi ? '700 30px system-ui, sans-serif' : '800 34px system-ui, sans-serif';
   ctx.textAlign = 'left';
 
-  for (const q of places) {
-    if (hidden.has(q.name) || p < q.at) continue;
+  for (const q of visiblePlaces) {
     const x = (q.m.x - c.x) * s + width / 2;
     const y = (q.m.y - c.y) * s + focusY;
     if (x < 0 || x > width || y < height * 0.14 || y > height - height * 0.22) continue;

@@ -33,7 +33,7 @@ export interface CameraStep {
 export type VehicleType = 'auto' | 'car' | 'bike' | 'tuk' | 'van' | 'bus' | 'none';
 export type CameraMode = 'chase' | 'follow' | 'fit' | 'island';
 export type ThemeName = 'rainbow' | 'cyber' | 'sunset' | 'solid';
-export type MapStyle = 'esri' | 'labels' | 'green' | 'natural' | 'google' | 'satellite' | 'terrain' | 'midnight';
+export type MapStyle = 'esri' | 'labels' | 'green' | 'natural' | 'google' | 'satellite' | 'terrain' | 'midnight' | 'space-zoom';
 export type PlaceNameLang = 'en' | 'si' | 'off';
 
 export interface PlaceSpot {
@@ -81,6 +81,13 @@ export interface TravelLocation {
   media?: LocationMedia;
 }
 
+export interface SavedRouteTimeline {
+  id: string;
+  name: string;
+  locations: TravelLocation[];
+  createdAt: string;
+}
+
 export interface TextLayer {
   id: string;
   content: string;
@@ -120,6 +127,8 @@ export interface Scene {
 export interface TimelineSettings {
   title: string;
   year: string;
+  dateRangeStart?: string;
+  dateRangeEnd?: string;
   minKm: number;
   vehicle: VehicleType;
   vehicleSize: number;

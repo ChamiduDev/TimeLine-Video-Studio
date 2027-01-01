@@ -7,6 +7,7 @@ import type {
   TextLayer,
   TimelineSettings,
 } from '../types/video';
+import { sharedEarth3D } from './earthRenderer';
 import { drawMap, MAP_SOURCES } from './mapTiles';
 import { drawPlaces } from './placeNames';
 import {
@@ -23,6 +24,18 @@ import { drawVehicle } from './vehicles';
 
 const imageCache = new Map<string, HTMLImageElement>();
 const videoCache = new Map<string, HTMLVideoElement>();
+let fadeBufferCanvas: HTMLCanvasElement | null = null;
+
+function getFadeBuffer(width: number, height: number): CanvasRenderingContext2D | null {
+  if (!fadeBufferCanvas) {
+    fadeBufferCanvas = document.createElement('canvas');
+  }
+  if (fadeBufferCanvas.width !== width || fadeBufferCanvas.height !== height) {
+    fadeBufferCanvas.width = width;
+    fadeBufferCanvas.height = height;
+  }
+  return fadeBufferCanvas.getContext('2d');
+}
 
 function getImage(src: string): HTMLImageElement | null {
   if (!src) return null;
@@ -204,6 +217,15 @@ function drawTimelineOverlay(
     count++;
   }
 
+  const yearSubtitle =
+    settings.year === 'all'
+      ? 'ALL TIME'
+      : settings.year === 'custom'
+        ? settings.dateRangeStart || settings.dateRangeEnd
+          ? `${settings.dateRangeStart ? niceDate(settings.dateRangeStart) : '...'} – ${settings.dateRangeEnd ? niceDate(settings.dateRangeEnd) : '...'}`
+          : 'CUSTOM RANGE'
+        : `${settings.year} TIMELINE`;
+
   if (isGoogleUi) {
     const margin = Math.round(48 * uiScale);
     // Top floating Google Maps search-style pill
@@ -236,7 +258,7 @@ function drawTimelineOverlay(
     );
     drawText(
       ctx,
-      settings.year === 'all' ? 'All Time Route' : `${settings.year} Timeline`,
+      yearSubtitle,
       margin + Math.round(92 * uiScale),
       pillY + Math.round(86 * uiScale),
       Math.round(22 * uiScale),
@@ -301,7 +323,7 @@ function drawTimelineOverlay(
   drawText(ctx, settings.title.toUpperCase(), margin, Math.round(135 * uiScale), Math.round(64 * uiScale), '#ffffff', 900, 20);
   drawText(
     ctx,
-    settings.year === 'all' ? 'ALL TIME' : `${settings.year} TIMELINE`,
+    yearSubtitle,
     margin,
     Math.round(190 * uiScale),
     Math.round(28 * uiScale),
@@ -415,6 +437,8 @@ export interface RenderRuntime {
   timelineSettings: TimelineSettings;
   width?: number;
   height?: number;
+  mapPreloading?: boolean;
+  mapPreloadProgress?: number;
   onMapError?: () => void;
 }
 
@@ -428,10 +452,87 @@ function renderSingleScene(
   const height = runtime.height ?? CANVAS_H;
   const p = Math.max(0, Math.min(1, localTime / Math.max(0.01, scene.duration)));
   if (scene.type === 'timeline') {
+    const mapStyle = runtime.timelineSettings.mapStyle;
+    if (runtime.mapPreloading) {
+      drawBackground(ctx, { type: 'solid', color: '#03060f' }, p, width, height);
+      const cx = width / 2;
+      const cy = height / 2;
+      const pct = Math.max(0.08, (runtime.mapPreloadProgress ?? 0) / 100);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 52, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+      ctx.stroke();
+
+      drawText(ctx, 'Loading Map...', cx, cy + 108, 30, '#e2e8f0', 700, 0, 'center');
+      drawText(ctx, `${runtime.mapPreloadProgress ?? 0}%`, cx, cy + 146, 22, '#38bdf8', 600, 0, 'center');
+      ctx.restore();
+      drawTextLayers(ctx, scene.texts, width, height);
+      return;
+    }
+
     if (runtime.cameraPath.length) {
       const c = cameraAt(runtime.cameraPath, p);
-      const isGoogleUi = runtime.timelineSettings.mapStyle === 'google';
-      drawMap(ctx, c, runtime.timelineSettings.mapStyle, runtime.onMapError, width, height);
+      const SPACE_END = 0.22;
+      const FADE_START = 0.16;
+
+      if (mapStyle === 'space-zoom' && p < SPACE_END) {
+        // Phase 1: Realistic 3D Earth Globe zoom-in from space
+        const targetCam = cameraAt(runtime.cameraPath, SPACE_END);
+        const drewGlobe = sharedEarth3D.renderGlobeIntro(
+          ctx,
+          p / SPACE_END,
+          targetCam,
+          runtime.trips,
+          width,
+          height
+        );
+        if (!drewGlobe) {
+          drawBackground(ctx, { type: 'solid', color: '#03060f' }, p, width, height);
+        }
+
+        // Smooth cross-fade into Satellite Hybrid as camera reaches the starting location
+        if (p > FADE_START) {
+          const fade = ease((p - FADE_START) / (SPACE_END - FADE_START));
+          const bufCtx = getFadeBuffer(width, height);
+          if (bufCtx && fadeBufferCanvas) {
+            drawMap(bufCtx, c, 'satellite', runtime.onMapError, width, height);
+            drawRoutes(bufCtx, c, p, localTime, runtime.trips, runtime.timelineSettings.vehicle, width, height, false);
+            drawPlaces(bufCtx, c, p, runtime.places, runtime.hiddenPlaces, width, height, false);
+            drawVehicle(
+              bufCtx,
+              c,
+              p,
+              localTime,
+              runtime.trips,
+              runtime.timelineSettings.vehicle,
+              runtime.timelineSettings.vehicleSize,
+              width,
+              height
+            );
+            ctx.save();
+            ctx.globalAlpha = fade;
+            ctx.drawImage(fadeBufferCanvas, 0, 0, width, height);
+            ctx.restore();
+          }
+        }
+
+        drawTimelineOverlay(ctx, p, runtime.trips, runtime.timelineSettings, width, height);
+        drawTextLayers(ctx, scene.texts, width, height);
+        return;
+      }
+
+      // For space-zoom after intro, use Satellite Hybrid for smooth, high-FPS vehicle journey
+      const active2DStyle = mapStyle === 'space-zoom' ? 'satellite' : mapStyle;
+      const isGoogleUi = active2DStyle === 'google';
+      drawMap(ctx, c, active2DStyle, runtime.onMapError, width, height);
       drawRoutes(ctx, c, p, localTime, runtime.trips, runtime.timelineSettings.vehicle, width, height, isGoogleUi);
       drawPlaces(ctx, c, p, runtime.places, runtime.hiddenPlaces, width, height, isGoogleUi);
       drawVehicle(

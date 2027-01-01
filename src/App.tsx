@@ -8,13 +8,15 @@ import { SceneEditor } from './components/SceneEditor';
 import { SceneList } from './components/SceneList';
 import { TimelineSettingsPanel } from './components/TimelineSettingsPanel';
 import { sharedAudioEngine } from './engine/audioEngine';
+import { is3DEarthStyle, sharedEarth3D } from './engine/earthRenderer';
 import { startVideoExport, type ActiveExportHandle } from './engine/exporter';
 import { buildRouteFromLocations, fetchRoadPathsForLocations, type RoadSegmentResult } from './engine/locationBuilder';
-import { clearTileCache } from './engine/mapTiles';
+import { prefetchTilesForCamera } from './engine/mapTiles';
 import { findPlacesForTrips } from './engine/placeNames';
 import { computeSceneTimings, renderCompositionFrame } from './engine/sceneRenderer';
 import {
   buildCameraPath,
+  cameraAt,
   detectJsonType,
   extractTimelineTrips,
   normalizeScenesFromJson,
@@ -53,7 +55,7 @@ const DEFAULT_TIMELINE_SETTINGS: TimelineSettings = {
 const INITIAL_SCENES: Scene[] = [
   {
     id: 'scene-timeline-1',
-    name: 'Neon Timeline Map',
+    name: 'Travel Timeline Map',
     type: 'timeline',
     duration: 28,
     background: { type: 'solid', color: '#05070f' },
@@ -98,6 +100,8 @@ export function App() {
   const [clock, setClock] = useState(0);
   const [paused, setPaused] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [mapPreloading, setMapPreloading] = useState(false);
+  const [mapPreloadProgress, setMapPreloadProgress] = useState(0);
   const [status, setStatus] = useState('Sample data');
 
   const years = useMemo(
@@ -141,9 +145,19 @@ export function App() {
         timelineSettings.year,
         timelineSettings.minKm,
         timelineSettings.theme,
-        timelineSettings.solidColor
+        timelineSettings.solidColor,
+        timelineSettings.dateRangeStart,
+        timelineSettings.dateRangeEnd
       ),
-    [allTrips, timelineSettings.year, timelineSettings.minKm, timelineSettings.theme, timelineSettings.solidColor]
+    [
+      allTrips,
+      timelineSettings.year,
+      timelineSettings.dateRangeStart,
+      timelineSettings.dateRangeEnd,
+      timelineSettings.minKm,
+      timelineSettings.theme,
+      timelineSettings.solidColor,
+    ]
   );
 
   const trips = routeMode === 'manual' ? manualRoute.trips : timelineTrips;
@@ -152,6 +166,74 @@ export function App() {
     () => buildCameraPath(trips, timelineSettings.camera, resolution.width, resolution.height),
     [trips, timelineSettings.camera, resolution.width, resolution.height]
   );
+
+  // Preload both 2D and 3D map tiles before starting cinematic animation
+  useEffect(() => {
+    const mapStyle = timelineSettings.mapStyle;
+    if (!trips.length && !cameraPath.length) return;
+    let cancelled = false;
+
+    clockRef.current = 0;
+    setClock(0);
+    setPaused(true);
+    sharedAudioEngine.stop();
+    setMapPreloading(true);
+    setMapPreloadProgress(5);
+
+    if (is3DEarthStyle(mapStyle)) {
+      setStatus('Loading 3D Earth globe...');
+      const targetCam = cameraAt(cameraPath, 0.22);
+      void sharedEarth3D
+        .preloadGlobeIntro(trips, targetCam, resolution.width, resolution.height, (pct, msg) => {
+          if (!cancelled) {
+            setMapPreloadProgress(pct);
+            setStatus(msg);
+          }
+        })
+        .then(() => {
+          if (cancelled) return;
+          setStatus('Loading Satellite Hybrid tiles...');
+          return prefetchTilesForCamera(cameraPath, 'satellite', resolution.width, resolution.height, (pct) => {
+            if (!cancelled) {
+              const totalPct = Math.min(100, 65 + Math.round(pct * 0.35));
+              setMapPreloadProgress(totalPct);
+              setStatus(`Loading Satellite Hybrid... ${totalPct}%`);
+            }
+          });
+        })
+        .then(() => {
+          if (!cancelled) {
+            setMapPreloading(false);
+            setMapPreloadProgress(100);
+            clockRef.current = 0;
+            setClock(0);
+            setPaused(false);
+            setStatus('3D Globe + Satellite Hybrid ready');
+          }
+        });
+    } else {
+      setStatus('Loading map tiles...');
+      void prefetchTilesForCamera(cameraPath, mapStyle, resolution.width, resolution.height, (pct) => {
+        if (!cancelled) {
+          setMapPreloadProgress(pct);
+          setStatus(`Loading map tiles... ${pct}%`);
+        }
+      }).then(() => {
+        if (!cancelled) {
+          setMapPreloading(false);
+          setMapPreloadProgress(100);
+          clockRef.current = 0;
+          setClock(0);
+          setPaused(false);
+          setStatus('Map ready');
+        }
+      });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [timelineSettings.mapStyle, trips, cameraPath, resolution.width, resolution.height]);
 
   const { totalDuration } = useMemo(() => computeSceneTimings(scenes), [scenes]);
 
@@ -193,6 +275,8 @@ export function App() {
     hiddenPlaces,
     timelineSettings,
     resolution,
+    mapPreloading,
+    mapPreloadProgress,
     paused,
     isRecording,
     clock,
@@ -207,6 +291,8 @@ export function App() {
     hiddenPlaces,
     timelineSettings,
     resolution,
+    mapPreloading,
+    mapPreloadProgress,
     paused,
     isRecording,
     clock,
@@ -252,6 +338,8 @@ export function App() {
           timelineSettings: st.timelineSettings,
           width: st.resolution.width,
           height: st.resolution.height,
+          mapPreloading: st.mapPreloading,
+          mapPreloadProgress: st.mapPreloadProgress,
           onMapError: () => {
             if (!st.isRecording) {
               setStatus('Map is not loading. Check your internet or change map style.');
@@ -494,7 +582,7 @@ export function App() {
               name: 'Title Card',
               type: 'title',
               duration: 4,
-              background: { type: 'gradient', colors: ['#0f172a', '#1e1b4b'], angle: 180 },
+              background: { type: 'gradient', colors: ['#064e3b', '#022c22'], angle: 180 },
               texts: [
                 {
                   id: `text-${Date.now()}`,
@@ -502,10 +590,10 @@ export function App() {
                   x: 540,
                   y: 940,
                   size: 82,
-                  color: '#7df9ff',
+                  color: '#6ee7b7',
                   weight: 900,
                   align: 'center',
-                  glow: 24,
+                  glow: 20,
                 },
               ],
               transition: { type: 'fade', duration: 0.5 },
@@ -548,6 +636,10 @@ export function App() {
 
   const handleStartRecord = async () => {
     if (!canvasRef.current || isRecording) return;
+    if (mapPreloading || (is3DEarthStyle(timelineSettings.mapStyle) && !sharedEarth3D.isReady())) {
+      setStatus('Please wait until the 3D Earth map finishes loading.');
+      return;
+    }
     setIsRecording(true);
     setPaused(true);
     sharedAudioEngine.stop();
@@ -591,22 +683,27 @@ export function App() {
   const selectedScene = scenes.find((s) => s.id === selectedSceneId) || scenes[0];
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="px-4 py-3 border-b border-slate-800/80 bg-slate-950/60 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-extrabold text-cyan-300 drop-shadow-[0_0_12px_rgba(0,229,255,0.6)]">
-              Neon Timeline Studio
-            </h1>
-            <p className="text-xs text-slate-400">
-              9:16 Travel Reels • Multi-Scene Editor • Background Audio Export
-            </p>
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
+      <header className="px-4 py-3 lg:py-2.5 border-b border-emerald-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-30 shadow-xs shrink-0">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-black text-sm shadow-sm">
+              TL
+            </div>
+            <div>
+              <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
+                Time Line Video Studio
+              </h1>
+              <p className="text-xs text-slate-500">
+                Travel Reels • Multi-Scene Editor • Background Audio Export
+              </p>
+            </div>
           </div>
           <button
             type="button"
             disabled={isRecording}
             onClick={() => setJsonModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-cyan-300 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold text-emerald-700 flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
           >
             <Code2 className="w-4 h-4" />
             <span>JSON Config</span>
@@ -614,15 +711,17 @@ export function App() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-6 items-start">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 lg:p-4 grid grid-cols-1 lg:grid-cols-[440px_1fr] xl:grid-cols-[480px_1fr] gap-5 items-start lg:items-stretch lg:min-h-0 lg:overflow-hidden">
         {/* Left Controls Panel */}
-        <section className="flex flex-col gap-3 order-2 lg:order-1">
-          <div className="grid grid-cols-4 gap-1 p-1 bg-slate-900/90 border border-slate-800 rounded-2xl">
+        <section className="flex flex-col gap-3 order-2 lg:order-1 lg:h-full lg:min-h-0">
+          <div className="grid grid-cols-4 gap-1 p-1 bg-white border border-slate-200 rounded-2xl shadow-xs shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab('timeline')}
               className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
-                activeTab === 'timeline' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+                activeTab === 'timeline'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <MapIcon className="w-3.5 h-3.5" /> Map
@@ -631,7 +730,9 @@ export function App() {
               type="button"
               onClick={() => setActiveTab('route')}
               className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
-                activeTab === 'route' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+                activeTab === 'route'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <MapPin className="w-3.5 h-3.5" /> Route
@@ -640,7 +741,9 @@ export function App() {
               type="button"
               onClick={() => setActiveTab('scenes')}
               className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
-                activeTab === 'scenes' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+                activeTab === 'scenes'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <Film className="w-3.5 h-3.5" /> Scenes
@@ -649,13 +752,16 @@ export function App() {
               type="button"
               onClick={() => setActiveTab('audio')}
               className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
-                activeTab === 'audio' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+                activeTab === 'audio'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <Music className="w-3.5 h-3.5" /> Audio
             </button>
           </div>
 
+          <div className="flex flex-col gap-3 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
           {activeTab === 'route' && (
             <LocationBuilderPanel
               locations={manualLocations}
@@ -684,9 +790,6 @@ export function App() {
               hiddenPlaces={hiddenPlaces}
               disabled={isRecording}
               onChangeSettings={(patch) => {
-                if (patch.mapStyle && patch.mapStyle !== timelineSettings.mapStyle) {
-                  clearTileCache();
-                }
                 setTimelineSettings((prev) => ({ ...prev, ...patch }));
               }}
               onUploadJsonFile={handleUploadJsonFile}
@@ -734,10 +837,11 @@ export function App() {
               onClearAudio={handleClearAudio}
             />
           )}
+          </div>
         </section>
 
         {/* Right Preview Stage */}
-        <div className="order-1 lg:order-2">
+        <div className="order-1 lg:order-2 lg:h-full lg:min-h-0 lg:overflow-hidden">
           <PreviewStage
             canvasRef={canvasRef}
             resolution={resolution}
@@ -745,6 +849,7 @@ export function App() {
             totalDuration={totalDuration}
             paused={paused}
             isRecording={isRecording}
+            mapPreloading={mapPreloading}
             status={status}
             onChangeResolution={(id: ResolutionId) => setResolution(RESOLUTION_PRESETS[id])}
             onTogglePlay={handleTogglePlay}

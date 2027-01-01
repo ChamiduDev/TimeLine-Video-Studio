@@ -28,9 +28,9 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
   const endPct = audio.duration > 0 ? (audio.endTime / audio.duration) * 100 : 100;
 
   return (
-    <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+    <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 font-bold text-sm text-cyan-300">
+        <div className="flex items-center gap-2 font-bold text-sm text-emerald-700">
           <Music className="w-4 h-4" />
           <span>Background Music</span>
         </div>
@@ -39,7 +39,7 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
             type="button"
             disabled={disabled}
             onClick={onClearAudio}
-            className="text-xs text-rose-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+            className="text-xs text-rose-600 hover:text-rose-700 font-medium flex items-center gap-1 cursor-pointer disabled:opacity-50"
           >
             <Trash2 className="w-3.5 h-3.5" /> Remove
           </button>
@@ -47,8 +47,8 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
       </div>
 
       {audio.needsRelink && (
-        <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
           <span>
             JSON references <strong>{audio.fileName}</strong>. Please upload the audio file below to enable playback &amp; export.
           </span>
@@ -56,15 +56,15 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
       )}
 
       <label
-        className={`flex flex-col items-center justify-center gap-1 border-2 border-dashed border-cyan-500/50 hover:border-cyan-400 rounded-xl p-4 text-center cursor-pointer bg-cyan-500/5 transition ${
+        className={`flex flex-col items-center justify-center gap-1 border-2 border-dashed border-emerald-300 hover:border-emerald-500 rounded-xl p-4 text-center cursor-pointer bg-emerald-50/40 hover:bg-emerald-50 transition ${
           disabled ? 'opacity-50 pointer-events-none' : ''
         }`}
       >
-        <Upload className="w-5 h-5 text-cyan-400" />
-        <span className="text-sm font-semibold text-slate-100">
+        <Upload className="w-5 h-5 text-emerald-600" />
+        <span className="text-sm font-semibold text-slate-800">
           {audio.fileName ? audio.fileName : 'Upload Audio (MP3, WAV, M4A, OGG)'}
         </span>
-        <span className="text-xs text-slate-400">
+        <span className="text-xs text-slate-500">
           {hasAudio
             ? `Total ${fmtSec(audio.duration)} • Selected ${fmtSec(audio.endTime - audio.startTime)}`
             : 'Click to select an audio file'}
@@ -85,7 +85,7 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
       {hasAudio && (
         <>
           {/* Waveform Trim Visualizer */}
-          <div className="relative h-14 bg-slate-950 rounded-xl border border-slate-800 overflow-hidden flex items-center px-1 gap-[2px]">
+          <div className="relative h-14 bg-slate-50 rounded-xl border border-slate-200 overflow-hidden flex items-center px-1 gap-[2px]">
             {audio.peaks.map((p, idx) => {
               const pct = (idx / Math.max(1, audio.peaks.length - 1)) * 100;
               const active = pct >= startPct && pct <= endPct;
@@ -93,7 +93,7 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
                 <div
                   key={idx}
                   className={`flex-1 rounded-full transition-colors ${
-                    active ? 'bg-cyan-400' : 'bg-slate-700/60'
+                    active ? 'bg-emerald-500' : 'bg-slate-300'
                   }`}
                   style={{ height: `${Math.max(12, p * 88)}%` }}
                 />
@@ -102,8 +102,8 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 text-xs text-slate-400">
-              <span>Start: <strong className="text-slate-200">{fmtSec(audio.startTime)}</strong></span>
+            <label className="flex flex-col gap-1 text-xs text-slate-600">
+              <span>Start: <strong className="text-slate-800">{fmtSec(audio.startTime)}</strong></span>
               <input
                 type="range"
                 min={0}
@@ -112,12 +112,12 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
                 value={audio.startTime}
                 disabled={disabled}
                 onChange={(e) => onChangeAudio({ startTime: Number(e.target.value) })}
-                className="accent-cyan-400"
+                className="accent-emerald-600"
               />
             </label>
 
-            <label className="flex flex-col gap-1 text-xs text-slate-400">
-              <span>End: <strong className="text-slate-200">{fmtSec(audio.endTime)}</strong></span>
+            <label className="flex flex-col gap-1 text-xs text-slate-600">
+              <span>End: <strong className="text-slate-800">{fmtSec(audio.endTime)}</strong></span>
               <input
                 type="range"
                 min={Math.min(audio.duration, audio.startTime + 0.5)}
@@ -126,14 +126,14 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
                 value={audio.endTime}
                 disabled={disabled}
                 onChange={(e) => onChangeAudio({ endTime: Number(e.target.value) })}
-                className="accent-cyan-400"
+                className="accent-emerald-600"
               />
             </label>
           </div>
 
           <div className="flex items-center justify-between gap-4 pt-1">
-            <label className="flex items-center gap-2 flex-1 text-xs text-slate-300">
-              <Volume2 className="w-4 h-4 text-cyan-400 shrink-0" />
+            <label className="flex items-center gap-2 flex-1 text-xs text-slate-700">
+              <Volume2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <input
                 type="range"
                 min={0}
@@ -142,20 +142,20 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
                 value={audio.volume}
                 disabled={disabled}
                 onChange={(e) => onChangeAudio({ volume: Number(e.target.value) })}
-                className="flex-1 accent-cyan-400"
+                className="flex-1 accent-emerald-600"
               />
               <span className="w-10 text-right font-mono">{Math.round(audio.volume * 100)}%</span>
             </label>
 
-            <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+            <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={audio.loop}
                 disabled={disabled}
                 onChange={(e) => onChangeAudio({ loop: e.target.checked })}
-                className="accent-cyan-400 rounded"
+                className="accent-emerald-600 rounded"
               />
-              <Repeat className="w-3.5 h-3.5 text-slate-400" />
+              <Repeat className="w-3.5 h-3.5 text-slate-500" />
               Loop
             </label>
           </div>

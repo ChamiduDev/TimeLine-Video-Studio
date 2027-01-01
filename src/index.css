@@ -2,24 +2,24 @@
 
 @layer base {
   body {
-    background: radial-gradient(circle at top, #101a33 0%, #03050b 65%) fixed;
-    color: #f8fafc;
+    background: linear-gradient(180deg, #f0fdf4 0%, #f8fafc 38%, #f1f5f9 100%) fixed;
+    color: #0f172a;
     min-height: 100vh;
   }
 }
 
-/* Custom subtle scrollbars */
+/* Clean light scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
+  background: rgba(226, 232, 240, 0.5);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(56, 189, 248, 0.35);
+  background: rgba(16, 185, 129, 0.45);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.6);
+  background: rgba(5, 150, 105, 0.7);
 }

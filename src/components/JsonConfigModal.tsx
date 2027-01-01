@@ -33,13 +33,13 @@ const SAMPLE_PROJECT_JSON: VideoProjectJson = {
   scenes: [
     {
       id: 'intro',
-      name: 'Neon Intro',
+      name: 'Travel Intro',
       type: 'title',
       duration: 3,
-      background: { type: 'gradient', colors: ['#0f172a', '#1e1b4b'], angle: 180 },
+      background: { type: 'gradient', colors: ['#064e3b', '#022c22'], angle: 180 },
       texts: [
-        { content: 'SRI LANKA', x: 540, y: 860, size: 96, color: '#7df9ff', align: 'center', glow: 28 },
-        { content: '2026 TRAVEL REEL', x: 540, y: 970, size: 38, color: '#f472b6', align: 'center', glow: 14 },
+        { content: 'SRI LANKA', x: 540, y: 860, size: 96, color: '#6ee7b7', align: 'center', glow: 24 },
+        { content: '2026 TRAVEL REEL', x: 540, y: 970, size: 38, color: '#ffffff', align: 'center', glow: 12 },
       ],
       transition: { type: 'fade', duration: 0.5 },
     },
@@ -125,14 +125,14 @@ export const JsonConfigModal: React.FC<JsonConfigModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl flex flex-col max-h-[88vh] shadow-2xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
-          <div className="flex items-center gap-2 font-bold text-cyan-300">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-2xl flex flex-col max-h-[88vh] shadow-2xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+          <div className="flex items-center gap-2 font-bold text-emerald-700">
             <Code2 className="w-5 h-5" />
             <span>JSON Video Configuration</span>
           </div>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-700 cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -145,14 +145,14 @@ export const JsonConfigModal: React.FC<JsonConfigModalProps> = ({
                 setText(JSON.stringify(SAMPLE_PROJECT_JSON, null, 2));
                 setError(null);
               }}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-cyan-300 flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold text-emerald-700 flex items-center gap-1.5 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" /> Load Sample Multi-Scene JSON
             </button>
             <button
               type="button"
               onClick={handleDownload}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" /> Export JSON
             </button>
@@ -162,24 +162,24 @@ export const JsonConfigModal: React.FC<JsonConfigModalProps> = ({
             value={text}
             onChange={(e) => setText(e.target.value)}
             spellCheck={false}
-            className="w-full flex-1 min-h-[300px] bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+            className="w-full flex-1 min-h-[300px] bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
           />
 
-          {error && <p className="text-xs text-rose-400">{error}</p>}
+          {error && <p className="text-xs text-rose-600 font-medium">{error}</p>}
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-800">
+        <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50/70 rounded-b-2xl">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-slate-200 cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-sm font-semibold text-slate-700 cursor-pointer"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={handleApply}
-            className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-sm font-semibold text-white cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-sm font-semibold text-white cursor-pointer shadow-xs"
           >
             Apply Configuration
           </button>

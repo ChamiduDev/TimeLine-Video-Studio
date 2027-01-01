@@ -9,13 +9,6 @@ interface PartDef {
   deco?: PartDef[];
 }
 
-interface BuiltPart {
-  color: string;
-  faces: Array<Array<[number, number, number]>>;
-  mid: [number, number, number];
-  deco: BuiltPart[];
-}
-
 const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: string): PartDef => ({
   side: [
     [x0, z0],
@@ -331,7 +324,7 @@ const AUTO: Record<string, keyof typeof MODELS> = {
 
 const shade = (hex: string, k: number) => {
   const n = parseInt(hex.slice(1), 16);
-  return `rgb(${[16, 8, 0].map((b) => Math.min(255, Math.round(((n >> b) & 255) * k))).join(',')})`;
+  return `rgb(${[16, 8, 0].map((b) => Math.min(255, Math.max(0, Math.round(((n >> b) & 255) * k)))).join(',')})`;
 };
 
 function drawModel(
@@ -360,9 +353,19 @@ function drawModel(
     vs.reduce((a, v) => a + v[2], 0) / vs.length,
   ];
 
-  const build = (part: PartDef): BuiltPart => {
+  interface RenderFace {
+    pts: Array<[number, number]>;
+    fill: string;
+    stroke: string;
+    zDepth: number;
+  }
+
+  const allFaces: RenderFace[] = [];
+
+  const collect = (part: PartDef, depthBias = 0) => {
     const a = part.side.map(([px, pz]) => world(px, part.y0, pz));
     const b = part.side.map(([px, pz]) => world(px, part.y1, pz));
+    const partMid = mean([...a, ...b]);
     const faces = [
       a,
       b,
@@ -371,18 +374,11 @@ function drawModel(
         return [v, a[j], b[j], b[i]];
       }),
     ];
-    return {
-      color: part.color,
-      faces,
-      mid: mean([...a, ...b]),
-      deco: (part.deco || []).map(build),
-    };
-  };
 
-  const byDepth = (m: BuiltPart, n: BuiltPart) => depth(m.mid) - depth(n.mid);
+    const isGlass = part.color === GLASS;
+    const isTire = part.color === '#141a29';
 
-  const paint = (part: BuiltPart) => {
-    for (const f of part.faces) {
+    for (const f of faces) {
       const u = [f[1][0] - f[0][0], f[1][1] - f[0][1], f[1][2] - f[0][2]];
       const w = [f[2][0] - f[0][0], f[2][1] - f[0][1], f[2][2] - f[0][2]];
       let n: [number, number, number] = [
@@ -391,26 +387,95 @@ function drawModel(
         u[0] * w[1] - u[1] * w[0],
       ];
       const fMean = mean(f);
-      const out = [fMean[0] - part.mid[0], fMean[1] - part.mid[1], fMean[2] - part.mid[2]];
+      const out = [fMean[0] - partMid[0], fMean[1] - partMid[1], fMean[2] - partMid[2]];
       if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0) n = [-n[0], -n[1], -n[2]];
       const len = Math.hypot(...n) || 1;
-      if (depth(n) / len <= 0.01) continue;
-      const dot = Math.max(0, (-0.4 * n[0] + 0.3 * n[1] + 0.85 * n[2]) / len);
-      const light = 0.5 + 0.55 * dot + 0.25 * dot ** 8;
-      const pts = f.map(screen);
-      ctx.fillStyle = shade(part.color, light);
-      ctx.strokeStyle = shade(part.color, light * (f.length > 4 ? 1 : 1.2));
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      if (depth(n) / len <= 0.001) continue;
+
+      // Two-light shading: warm key light + soft sky fill + specular shine
+      const keyDot = Math.max(0, (-0.42 * n[0] + 0.32 * n[1] + 0.85 * n[2]) / len);
+      const fillDot = Math.max(0, (0.35 * n[0] - 0.25 * n[1] + 0.5 * n[2]) / len);
+      const spec = isGlass ? 0.45 * keyDot ** 6 : 0.22 * keyDot ** 8;
+      const light = 0.48 + 0.52 * keyDot + 0.14 * fillDot + spec;
+
+      const edgeFactor = isTire ? 0.85 : f.length > 4 ? 0.92 : 1.08;
+      allFaces.push({
+        pts: f.map(screen),
+        fill: shade(part.color, light),
+        stroke: shade(part.color, light * edgeFactor),
+        zDepth: depth(fMean) + depthBias,
+      });
     }
-    part.deco.sort(byDepth).forEach(paint);
+
+    for (const d of part.deco || []) {
+      // Tiny bias keeps decals/rims/windows cleanly on top of their host surface without Z-fighting
+      collect(d, depthBias + 0.35);
+    }
   };
 
-  parts.map(build).sort(byDepth).forEach(paint);
+  for (const p of parts) collect(p, 0);
+  allFaces.sort((m, n) => m.zDepth - n.zDepth);
+
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 1;
+  for (const face of allFaces) {
+    ctx.fillStyle = face.fill;
+    ctx.strokeStyle = face.stroke;
+    ctx.beginPath();
+    face.pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawVehicleAtPoint(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  isFlight: boolean,
+  color: string,
+  flightProgress: number,
+  seconds: number,
+  choice: VehicleType,
+  scale: number,
+  tripType?: string
+): void {
+  if (choice === 'none') return;
+  const modelKey = isFlight ? 'plane' : choice === 'auto' ? AUTO[tripType || ''] || 'car' : choice;
+  const altitude = isFlight ? Math.sin(flightProgress * Math.PI) * 70 * scale : 0;
+
+  if (isFlight && altitude > 2) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 12, 34 * scale, 14 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else if (!isFlight) {
+    ctx.save();
+    ctx.translate(x, y + 4 * scale);
+    ctx.scale(1, 0.6);
+    ctx.rotate(angle);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath();
+    const shadowLen = modelKey === 'bus' ? 76 : modelKey === 'walk' ? 18 : 58;
+    const shadowWid = modelKey === 'bike' ? 18 : modelKey === 'walk' ? 16 : 32;
+    ctx.ellipse(0, 0, shadowLen * scale, shadowWid * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const bounce = !isFlight ? Math.abs(Math.sin(seconds * 14)) * 2.5 : 0;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  drawModel(ctx, MODELS[modelKey](color), x, y - altitude - bounce, angle, scale);
+  ctx.restore();
 }
 
 export function drawVehicle(
@@ -448,6 +513,19 @@ export function drawVehicle(
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.beginPath();
     ctx.ellipse(here.x, here.y + 12, 34 * scale, 14 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else if (!isFlight) {
+    // Ground contact shadow for realistic grounding on the map
+    ctx.save();
+    ctx.translate(here.x, here.y + 4 * scale);
+    ctx.scale(1, 0.6);
+    ctx.rotate(angle);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath();
+    const shadowLen = modelKey === 'bus' ? 76 : modelKey === 'walk' ? 18 : 58;
+    const shadowWid = modelKey === 'bike' ? 18 : modelKey === 'walk' ? 16 : 32;
+    ctx.ellipse(0, 0, shadowLen * scale, shadowWid * scale, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }

@@ -47,21 +47,32 @@ export const MAP_SOURCES: Record<MapStyle, MapSource> = {
     credit: MAP_CREDIT,
   },
   terrain: { layers: [esri('World_Topo_Map')], credit: MAP_CREDIT, isLight: true },
+  'space-zoom': {
+    layers: [esri('World_Imagery'), esri('Reference/World_Boundaries_and_Places')],
+    credit: 'Imagery © Esri and its data providers',
+  },
 };
 
 const tiles = new Map<string, TileEntry>();
-const MAX_CACHED_TILES = 450;
+const MAX_CACHED_TILES = 1200;
 
 export function clearTileCache(): void {
   tiles.clear();
 }
 
-function compose(images: HTMLImageElement[], paint?: (l: number) => [number, number, number]): HTMLCanvasElement {
+function compose(
+  images: Array<HTMLImageElement | null>,
+  paint?: (l: number) => [number, number, number]
+): HTMLCanvasElement | null {
+  const base = images[0];
+  if (!base) return null;
   const c = document.createElement('canvas');
-  c.width = images[0].width;
-  c.height = images[0].height;
+  c.width = base.width;
+  c.height = base.height;
   const g = c.getContext('2d')!;
-  images.forEach((img) => g.drawImage(img, 0, 0));
+  images.forEach((img) => {
+    if (img) g.drawImage(img, 0, 0);
+  });
   if (paint) {
     const data = g.getImageData(0, 0, c.width, c.height);
     const d = data.data;
@@ -90,23 +101,28 @@ export function getTile(
     e = { img: null, ok: false, done: Promise.resolve() };
     e.done = Promise.all(
       src.layers.map(
-        (url) =>
-          new Promise<HTMLImageElement>((res, rej) => {
+        (url, layerIdx) =>
+          new Promise<HTMLImageElement | null>((res, rej) => {
             const img = new Image();
             img.crossOrigin = 'anonymous';
             img.onload = () => res(img);
-            img.onerror = rej;
+            // Overlay label layers (e.g. Esri Reference) return 404 on ocean tiles;
+            // resolve null for overlays so the base tile still renders cleanly.
+            img.onerror = () => (layerIdx === 0 ? rej(new Error('Base tile failed')) : res(null));
             img.src = url(z, x, y);
           })
       )
     )
       .then((images) => {
-        e!.img = compose(images, src.paint);
-        e!.ok = true;
+        const composed = compose(images, src.paint);
+        if (composed) {
+          e!.img = composed;
+          e!.ok = true;
+        }
       })
       .catch(() => {
         onError?.();
-        setTimeout(() => tiles.delete(key), 5000);
+        setTimeout(() => tiles.delete(key), 3000);
       });
     if (tiles.size >= MAX_CACHED_TILES) {
       const oldestKey = tiles.keys().next().value;
@@ -180,21 +196,43 @@ export function drawMap(
   }
 }
 
-export async function prefetchTilesForCamera(
-  cameraPath: CameraStep[],
+export async function ensureVisibleTilesLoaded(
+  c: CameraStep,
   style: MapStyle,
   width = CANVAS_W,
   height = CANVAS_H
 ): Promise<void> {
+  const pending: Array<Promise<void>> = [];
+  for (const t of visibleTiles(c, width, height)) {
+    const e = getTile(t.z, t.x, t.y, style);
+    if (!e.ok) pending.push(e.done);
+  }
+  if (pending.length) {
+    await Promise.race([Promise.all(pending), new Promise<void>((r) => setTimeout(r, 3000))]);
+  }
+}
+
+export async function prefetchTilesForCamera(
+  cameraPath: CameraStep[],
+  style: MapStyle,
+  width = CANVAS_W,
+  height = CANVAS_H,
+  onProgress?: (pct: number) => void
+): Promise<void> {
   const needed = new Map<string, VisibleTile>();
-  for (let i = 0; i < cameraPath.length; i += 2) {
+  for (let i = 0; i < cameraPath.length; i += 4) {
     for (const t of visibleTiles(cameraPath[i], width, height)) {
       needed.set(`${t.z}/${t.x}/${t.y}`, t);
     }
   }
   const queue = [...needed.values()];
+  const total = queue.length || 1;
+  let doneCount = 0;
   while (queue.length) {
-    const batch = queue.splice(0, 8).map((t) => getTile(t.z, t.x, t.y, style).done);
-    await Promise.race([Promise.all(batch), new Promise((r) => setTimeout(r, 4000))]);
+    const batch = queue.splice(0, 12).map((t) => getTile(t.z, t.x, t.y, style).done);
+    await Promise.race([Promise.all(batch), new Promise((r) => setTimeout(r, 3500))]);
+    doneCount += batch.length;
+    onProgress?.(Math.min(100, Math.round((doneCount / total) * 100)));
   }
+  onProgress?.(100);
 }

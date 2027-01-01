@@ -22,6 +22,10 @@ describe('timelineParser', () => {
     expect(prepared.length).toBe(4);
     expect(prepared[0].from).toBeGreaterThanOrEqual(0.1);
     expect(prepared[prepared.length - 1].to).toBeLessThanOrEqual(0.8601);
+
+    const ranged = prepareTrips(raw, 'custom', 0.5, 'rainbow', '#39ff14', '2026-10-08', '2026-10-18');
+    expect(ranged.length).toBe(2);
+    expect(ranged[0].date).toBe('2026-10-14');
   });
 
   it('auto-detects Google Timeline JSON vs Video Project JSON', () => {

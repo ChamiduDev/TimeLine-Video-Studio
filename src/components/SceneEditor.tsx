@@ -59,7 +59,7 @@ export const SceneEditor: React.FC<SceneEditorProps> = ({ scene, disabled, onUpd
       </div>
 
       {/* Name & Duration */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
           Scene Name
           <input
@@ -67,7 +67,7 @@ export const SceneEditor: React.FC<SceneEditorProps> = ({ scene, disabled, onUpd
             value={scene.name}
             disabled={disabled}
             onChange={(e) => onUpdateScene({ name: e.target.value })}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
+            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
           />
         </label>
 
@@ -83,13 +83,13 @@ export const SceneEditor: React.FC<SceneEditorProps> = ({ scene, disabled, onUpd
             value={scene.duration}
             disabled={disabled}
             onChange={(e) => onUpdateScene({ duration: Number(e.target.value) })}
-            className="accent-emerald-600 mt-2"
+            className="accent-emerald-600 mt-2 h-6 sm:h-auto"
           />
         </label>
       </div>
 
       {/* Transition */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
           Transition In
           <select
@@ -100,7 +100,7 @@ export const SceneEditor: React.FC<SceneEditorProps> = ({ scene, disabled, onUpd
                 transition: { ...scene.transition, type: e.target.value as TransitionType },
               })
             }
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
+            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
           >
             <option value="none">None (Cut)</option>
             <option value="fade">Fade</option>

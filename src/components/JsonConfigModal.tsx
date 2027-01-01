@@ -125,8 +125,8 @@ export const JsonConfigModal: React.FC<JsonConfigModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-2xl flex flex-col max-h-[88vh] shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4">
+      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-2xl flex flex-col max-h-[92dvh] shadow-2xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
           <div className="flex items-center gap-2 font-bold text-emerald-700">
             <Code2 className="w-5 h-5" />
@@ -162,24 +162,24 @@ export const JsonConfigModal: React.FC<JsonConfigModalProps> = ({
             value={text}
             onChange={(e) => setText(e.target.value)}
             spellCheck={false}
-            className="w-full flex-1 min-h-[300px] bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+            className="w-full flex-1 min-h-[200px] sm:min-h-[300px] bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
           />
 
           {error && <p className="text-xs text-rose-600 font-medium">{error}</p>}
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50/70 rounded-b-2xl">
+        <div className="flex items-center justify-end gap-2 px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50/70 rounded-b-2xl">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-sm font-semibold text-slate-700 cursor-pointer"
+            className="px-4 py-2 min-h-[42px] rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-sm font-semibold text-slate-700 cursor-pointer touch-manipulation"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={handleApply}
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-sm font-semibold text-white cursor-pointer shadow-xs"
+            className="px-4 py-2 min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-sm font-semibold text-white cursor-pointer shadow-xs touch-manipulation"
           >
             Apply Configuration
           </button>

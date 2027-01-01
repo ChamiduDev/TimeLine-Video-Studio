@@ -83,14 +83,14 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
           <Car className="w-4 h-4 text-emerald-600" /> Vehicle &amp; camera
         </summary>
         <div className="pt-3 flex flex-col gap-3">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
               3D vehicle
               <select
                 value={settings.vehicle}
                 disabled={disabled}
                 onChange={(e) => onChangeSettings({ vehicle: e.target.value as VehicleType })}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
               >
                 <option value="auto">Auto (from file)</option>
                 <option value="car">🚗 Car</option>
@@ -107,7 +107,7 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
                 value={settings.camera}
                 disabled={disabled}
                 onChange={(e) => onChangeSettings({ camera: e.target.value as CameraMode })}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
               >
                 <option value="chase">Vehicle chase</option>
                 <option value="follow">Cinematic follow</option>
@@ -151,14 +151,14 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
               className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
             />
           </label>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
               Route colors
               <select
                 value={settings.theme}
                 disabled={disabled}
                 onChange={(e) => onChangeSettings({ theme: e.target.value as ThemeName })}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
               >
                 <option value="rainbow">Rainbow</option>
                 <option value="cyber">Vibrant</option>
@@ -176,13 +176,13 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
                 className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer p-1"
               />
             </label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 col-span-2">
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 sm:col-span-2">
               Map style
               <select
                 value={settings.mapStyle}
                 disabled={disabled}
                 onChange={(e) => onChangeSettings({ mapStyle: e.target.value as MapStyle })}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-500"
               >
                 <option value="esri">Dark gray</option>
                 <option value="labels">Dark with labels</option>
@@ -227,7 +227,7 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
           </label>
 
           {settings.year === 'custom' && (
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
                 Start date
                 <input
@@ -235,7 +235,7 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
                   value={settings.dateRangeStart || ''}
                   disabled={disabled}
                   onChange={(e) => onChangeSettings({ dateRangeStart: e.target.value })}
-                  className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
@@ -245,7 +245,7 @@ export const TimelineSettingsPanel: React.FC<TimelineSettingsPanelProps> = ({
                   value={settings.dateRangeEnd || ''}
                   disabled={disabled}
                   onChange={(e) => onChangeSettings({ dateRangeEnd: e.target.value })}
-                  className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
                 />
               </label>
             </div>

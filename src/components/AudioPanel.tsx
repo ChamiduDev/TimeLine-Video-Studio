@@ -101,7 +101,7 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
             })}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 text-xs text-slate-600">
               <span>Start: <strong className="text-slate-800">{fmtSec(audio.startTime)}</strong></span>
               <input
@@ -112,7 +112,7 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
                 value={audio.startTime}
                 disabled={disabled}
                 onChange={(e) => onChangeAudio({ startTime: Number(e.target.value) })}
-                className="accent-emerald-600"
+                className="accent-emerald-600 h-6 sm:h-auto"
               />
             </label>
 
@@ -126,12 +126,12 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
                 value={audio.endTime}
                 disabled={disabled}
                 onChange={(e) => onChangeAudio({ endTime: Number(e.target.value) })}
-                className="accent-emerald-600"
+                className="accent-emerald-600 h-6 sm:h-auto"
               />
             </label>
           </div>
 
-          <div className="flex items-center justify-between gap-4 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 pt-1">
             <label className="flex items-center gap-2 flex-1 text-xs text-slate-700">
               <Volume2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <input

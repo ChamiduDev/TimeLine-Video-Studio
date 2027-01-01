@@ -684,19 +684,19 @@ export function App() {
   const selectedScene = scenes.find((s) => s.id === selectedSceneId) || scenes[0];
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
-      <header className="px-4 py-3 lg:py-2.5 border-b border-emerald-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-30 shadow-xs shrink-0">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-black text-sm shadow-sm">
+    <div className="min-h-screen lg:h-screen overflow-x-hidden lg:overflow-hidden flex flex-col">
+      <header className="px-3 sm:px-4 py-2.5 sm:py-3 lg:py-2.5 border-b border-emerald-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-30 shadow-xs shrink-0">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-black text-sm shadow-sm shrink-0">
               TL
             </div>
-            <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 truncate">
                 Time Line Video Studio
               </h1>
-              <p className="text-xs text-slate-500">
-                Travel Reels • Multi-Scene Editor • Background Audio Export
+              <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+                Travel Reels • Multi-Scene Editor • Audio Export
               </p>
             </div>
           </div>
@@ -704,22 +704,23 @@ export function App() {
             type="button"
             disabled={isRecording}
             onClick={() => setJsonModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold text-emerald-700 flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+            className="px-3 sm:px-3.5 py-2 min-h-[40px] rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold text-emerald-700 flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 shrink-0 touch-manipulation"
           >
             <Code2 className="w-4 h-4" />
-            <span>JSON Config</span>
+            <span className="hidden xs:inline sm:inline">JSON Config</span>
+            <span className="xs:hidden sm:hidden">JSON</span>
           </button>
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 lg:p-4 grid grid-cols-1 lg:grid-cols-[440px_1fr] xl:grid-cols-[480px_1fr] gap-5 items-start lg:items-stretch lg:min-h-0 lg:overflow-hidden">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] lg:pb-4 grid grid-cols-1 lg:grid-cols-[440px_1fr] xl:grid-cols-[480px_1fr] gap-4 sm:gap-5 items-start lg:items-stretch lg:min-h-0 lg:overflow-hidden">
         {/* Left Controls Panel */}
-        <section className="flex flex-col gap-3 order-2 lg:order-1 lg:h-full lg:min-h-0">
+        <section className="flex flex-col gap-3 order-2 lg:order-1 lg:h-full lg:min-h-0 min-w-0">
           <div className="grid grid-cols-4 gap-1 p-1 bg-white border border-slate-200 rounded-2xl shadow-xs shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab('timeline')}
-              className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+              className={`py-2.5 lg:py-2 min-h-[42px] lg:min-h-0 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer touch-manipulation ${
                 activeTab === 'timeline'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -730,7 +731,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setActiveTab('route')}
-              className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+              className={`py-2.5 lg:py-2 min-h-[42px] lg:min-h-0 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer touch-manipulation ${
                 activeTab === 'route'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -741,7 +742,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setActiveTab('scenes')}
-              className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+              className={`py-2.5 lg:py-2 min-h-[42px] lg:min-h-0 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer touch-manipulation ${
                 activeTab === 'scenes'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -752,7 +753,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setActiveTab('audio')}
-              className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+              className={`py-2.5 lg:py-2 min-h-[42px] lg:min-h-0 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer touch-manipulation ${
                 activeTab === 'audio'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'

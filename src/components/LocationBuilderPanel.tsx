@@ -285,7 +285,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
     <div className="flex flex-col gap-3">
       {/* Mode Switch & Map Duration */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-bold text-sm text-emerald-700">
             <MapPin className="w-4 h-4" />
             <span>Route Source</span>
@@ -295,7 +295,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
               type="button"
               disabled={disabled}
               onClick={() => onChangeRouteMode('manual')}
-              className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition ${
+              className={`px-2.5 py-1.5 lg:py-1 rounded-lg font-semibold cursor-pointer transition touch-manipulation ${
                 routeMode === 'manual' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -305,7 +305,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
               type="button"
               disabled={disabled}
               onClick={() => onChangeRouteMode('timeline')}
-              className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition ${
+              className={`px-2.5 py-1.5 lg:py-1 rounded-lg font-semibold cursor-pointer transition touch-manipulation ${
                 routeMode === 'timeline' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -414,7 +414,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
             Place Name
             <input
@@ -423,7 +423,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
               disabled={disabled}
               onChange={(e) => setName(e.target.value)}
               placeholder="Sigiriya Rock"
-              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
             />
           </label>
           <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
@@ -433,7 +433,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
               value={date}
               disabled={disabled}
               onChange={(e) => setDate(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
             />
           </label>
           <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
@@ -445,7 +445,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
               disabled={disabled}
               onChange={(e) => setLat(e.target.value)}
               placeholder="7.9570"
-              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
             />
           </label>
           <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
@@ -457,19 +457,19 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
               disabled={disabled}
               onChange={(e) => setLng(e.target.value)}
               placeholder="80.7603"
-              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
             />
           </label>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <input
             type="text"
             value={country}
             disabled={disabled}
             onChange={(e) => setCountry(e.target.value)}
             placeholder="Country (auto or e.g. LK, JP)"
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
           />
           <input
             type="text"
@@ -477,14 +477,14 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
             disabled={disabled}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Optional note (e.g. Sunrise hike)"
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[42px] lg:min-h-0 text-base sm:text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-400 text-xs font-medium text-slate-700 cursor-pointer">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex items-center gap-1.5 px-3 py-2 min-h-[42px] lg:min-h-0 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-400 text-xs font-medium text-slate-700 cursor-pointer touch-manipulation">
             <ImageIcon className="w-3.5 h-3.5 text-emerald-600" />
-            <span>{media ? media.fileName || 'Media attached' : 'Attach Photo / Video'}</span>
+            <span className="truncate max-w-[160px] sm:max-w-none">{media ? media.fileName || 'Media attached' : 'Attach Photo / Video'}</span>
             <input
               type="file"
               accept="image/*,video/*"
@@ -502,7 +502,7 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
             type="button"
             disabled={disabled}
             onClick={handleSaveLocation}
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs"
+            className="px-4 py-2 min-h-[42px] lg:min-h-0 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs touch-manipulation"
           >
             <Plus className="w-3.5 h-3.5" />
             {editingId ? 'Save Stop' : 'Add Stop'}
@@ -599,33 +599,33 @@ export const LocationBuilderPanel: React.FC<LocationBuilderPanelProps> = ({
                           )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                         <button
                           type="button"
                           disabled={disabled}
                           onClick={() => handleCloneLocation(loc)}
                           title="Clone location"
-                          className="p-1 rounded hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 cursor-pointer"
+                          className="p-2 lg:p-1 rounded-lg hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 cursor-pointer touch-manipulation"
                         >
-                          <Copy className="w-3.5 h-3.5" />
+                          <Copy className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                         </button>
                         <button
                           type="button"
                           disabled={disabled}
                           onClick={() => handleEdit(loc)}
                           title="Edit location"
-                          className="p-1 rounded hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 cursor-pointer"
+                          className="p-2 lg:p-1 rounded-lg hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 cursor-pointer touch-manipulation"
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
+                          <Edit3 className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                         </button>
                         <button
                           type="button"
                           disabled={disabled}
                           onClick={() => handleDelete(loc.id)}
                           title="Delete location"
-                          className="p-1 rounded hover:bg-rose-50 text-rose-500 hover:text-rose-700 cursor-pointer"
+                          className="p-2 lg:p-1 rounded-lg hover:bg-rose-50 text-rose-500 hover:text-rose-700 cursor-pointer touch-manipulation"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                         </button>
                       </div>
                     </div>
